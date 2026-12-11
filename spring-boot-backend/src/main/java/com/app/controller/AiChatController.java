@@ -3,6 +3,7 @@ package com.app.controller;
 import com.app.dto.GenAiDtos.ChatQueryRequest;
 import com.app.dto.GenAiDtos.ChatQueryResponse;
 import com.app.dto.GenAiDtos.ChatHistoryResponse;
+import com.app.dto.GenAiDtos.ChatActionResolutionResponse;
 import com.app.dto.GenAiDtos.ChatSessionSummary;
 import com.app.service.AiAssistantService;
 import jakarta.validation.Valid;
@@ -40,5 +41,17 @@ public class AiChatController {
     @SecurityRequirement(name = "bearerAuth")
     public ChatHistoryResponse getHistory(@PathVariable String sessionId) {
         return aiAssistantService.getHistory(sessionId);
+    }
+
+    @PostMapping("/actions/{actionId}/confirm")
+    @SecurityRequirement(name = "bearerAuth")
+    public ChatActionResolutionResponse confirmTaskAction(@PathVariable String actionId) {
+        return aiAssistantService.confirmTaskAction(actionId);
+    }
+
+    @PostMapping("/actions/{actionId}/cancel")
+    @SecurityRequirement(name = "bearerAuth")
+    public ChatActionResolutionResponse cancelTaskAction(@PathVariable String actionId) {
+        return aiAssistantService.cancelTaskAction(actionId);
     }
 }

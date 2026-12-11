@@ -80,7 +80,7 @@ async function apiRequest(path, token, options = {}) {
 function BrandMark({ compact = false }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-md shadow-brand-900/20">
+      <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-md shadow-black/20">
         <ListTodo size={21} strokeWidth={2} />
       </div>
       {!compact && (
@@ -88,7 +88,7 @@ function BrandMark({ compact = false }) {
           <div className="text-[15px] font-bold tracking-[-0.03em] text-white">
             taskflow<span className="text-accent">.</span>
           </div>
-          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#a9abc3]">
+          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#c7bba7]">
             Task planning desk
           </div>
         </div>
@@ -118,7 +118,7 @@ function LoginScreen({ onLogin, busy, error }) {
               Put the right
               <span className="block italic text-accent">work in motion.</span>
             </h1>
-            <p className="mt-4 max-w-md text-[15px] leading-7 text-[#c2c3d6]">
+            <p className="mt-4 max-w-md text-[15px] leading-7 text-[#d6cbb8]">
               Get general planning guidance now. Your task workspace isn’t
               connected, so the assistant won’t automatically know your tasks.
             </p>
@@ -130,14 +130,14 @@ function LoginScreen({ onLogin, busy, error }) {
               <p className="mt-2 text-base font-semibold text-white">
                 Build your own task list
               </p>
-              <p className="mt-2 text-sm leading-6 text-[#c2c3d6]">
+              <p className="mt-2 text-sm leading-6 text-[#d6cbb8]">
                 Add your tasks after signing in. The assistant can then use them
                 to answer questions about your work.
               </p>
             </div>
           </div>
 
-          <p className="relative z-10 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#aaaac2]">
+          <p className="relative z-10 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#b8ac96]">
             Private, account-owned tasks
           </p>
         </section>
@@ -145,7 +145,7 @@ function LoginScreen({ onLogin, busy, error }) {
         <section className="flex items-center justify-center px-6 py-12 sm:px-10">
           <div className="w-full max-w-[410px]">
             <div className="mb-12 flex items-center gap-3 lg:hidden">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-brand-900/20">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-black/20">
                 <ListTodo size={21} />
               </div>
               <span className="text-lg font-bold tracking-tight">
@@ -175,7 +175,7 @@ function LoginScreen({ onLogin, busy, error }) {
                   maxLength={254}
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  className="h-12 w-full rounded-xl border border-[#e1e3ee] bg-white px-4 text-sm text-ink shadow-sm transition placeholder:text-[#6b7087] hover:border-brand-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                  className="h-12 w-full rounded-xl border border-[#e2d9cb] bg-white px-4 text-sm text-ink shadow-sm transition placeholder:text-[#776f63] hover:border-brand-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
                   placeholder="you@example.com"
                 />
               </label>
@@ -190,7 +190,7 @@ function LoginScreen({ onLogin, busy, error }) {
                   maxLength={72}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  className="h-12 w-full rounded-xl border border-[#e1e3ee] bg-white px-4 text-sm text-ink shadow-sm transition placeholder:text-[#6b7087] hover:border-brand-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                  className="h-12 w-full rounded-xl border border-[#e2d9cb] bg-white px-4 text-sm text-ink shadow-sm transition placeholder:text-[#776f63] hover:border-brand-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
                   placeholder={mode === "register" ? "At least 12 characters" : "Your password"}
                 />
               </label>
@@ -207,7 +207,7 @@ function LoginScreen({ onLogin, busy, error }) {
               <button
                 type="submit"
                 disabled={busy || !email || !password}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-md shadow-brand-900/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-md shadow-black/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {busy
                   ? mode === "login" ? "Signing in..." : "Creating account..."
@@ -216,7 +216,7 @@ function LoginScreen({ onLogin, busy, error }) {
               </button>
             </form>
 
-            <p className="mt-6 text-center text-sm text-[#646a82]">
+            <p className="mt-6 text-center text-sm text-[#6d665c]">
               {mode === "login" ? "New here?" : "Already have an account?"}{" "}
               <button
                 type="button"
@@ -237,7 +237,7 @@ function LoginScreen({ onLogin, busy, error }) {
                 account recovery is not available yet.
               </p>
             </div>
-            <p className="mt-8 text-center text-xs text-[#646a82]">
+            <p className="mt-8 text-center text-xs text-[#6d665c]">
               Secure GenAI task assistant · authenticated with JWT
             </p>
           </div>
@@ -344,12 +344,12 @@ function TaskBoard({ onUnauthorized, tasksError }) {
   return (
     <div className="chat-scroll min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[1050px] px-5 py-8 sm:px-8 sm:py-10">
-        <div className="flex flex-col justify-between gap-4 border-b border-[#e1e3ee] pb-6 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#e2d9cb] pb-6 sm:flex-row sm:items-end">
           <div>
             <h2 className="font-display text-3xl font-medium tracking-[-0.03em] text-ink">
               Your tasks, in one place.
             </h2>
-            <p className="mt-2 max-w-[60ch] text-sm leading-6 text-[#646a82]">
+            <p className="mt-2 max-w-[60ch] text-sm leading-6 text-[#6d665c]">
               Tasks you save here are private to your account and are used to ground the assistant’s answers.
             </p>
           </div>
@@ -365,48 +365,48 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                 Saved tasks
               </h3>
               {!tasksLoaded && (
-                <span className="text-xs text-[#646a82]" role="status">
+                <span className="text-xs text-[#6d665c]" role="status">
                   Loading…
                 </span>
               )}
             </div>
 
             {!tasksLoaded ? (
-              <p className="py-5 text-sm text-[#646a82]" role="status">
+              <p className="py-5 text-sm text-[#6d665c]" role="status">
                 Loading your tasks…
               </p>
             ) : tasks.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#cfd1e1] bg-white/70 px-6 py-10 text-center">
+              <div className="rounded-2xl border border-dashed border-[#d6cbbb] bg-white/70 px-6 py-10 text-center">
                 <ListTodo size={24} className="mx-auto text-brand-600" />
                 <h4 className="mt-4 text-base font-semibold text-ink">No saved tasks yet</h4>
-                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#646a82]">
+                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#6d665c]">
                   Add a real task and the assistant can help prioritize it, summarize its deadline, or break it down.
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-[#e3e4ee]">
+              <div className="divide-y divide-[#e2d9cb]">
                 {tasks.map((task) => (
                   <article key={task.id} className="flex gap-4 py-4 first:pt-1">
                     <span
                       className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${
                         task.status === "DONE"
-                          ? "bg-[#7e8298]"
+                          ? "bg-[#958a7a]"
                           : task.priority === "HIGH"
-                            ? "bg-[#d65e61]"
+                            ? "bg-[#b84d3e]"
                             : task.priority === "MEDIUM"
-                              ? "bg-[#c18a37]"
-                              : "bg-[#4b8c81]"
+                              ? "bg-[#aa762f]"
+                              : "bg-[#738366]"
                       }`}
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <h4 className={`break-words text-sm font-semibold ${task.status === "DONE" ? "text-[#777b91] line-through" : "text-ink"}`}>
+                          <h4 className={`break-words text-sm font-semibold ${task.status === "DONE" ? "text-[#867e71] line-through" : "text-ink"}`}>
                             {task.title}
                           </h4>
                           {task.description && (
-                            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#646a82]">
+                            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#6d665c]">
                               {task.description}
                             </p>
                           )}
@@ -416,7 +416,7 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                             type="button"
                             onClick={() => editTask(task)}
                             aria-label={`Edit ${task.title}`}
-                            className="rounded-lg p-2 text-[#646a82] transition hover:bg-brand-50 hover:text-brand-700"
+                            className="rounded-lg p-2 text-[#6d665c] transition hover:bg-brand-50 hover:text-brand-700"
                           >
                             <Pencil size={15} />
                           </button>
@@ -425,13 +425,13 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                             onClick={() => deleteTask(task)}
                             disabled={busy}
                             aria-label={`Delete ${task.title}`}
-                            className="rounded-lg p-2 text-[#646a82] transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                            className="rounded-lg p-2 text-[#6d665c] transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
                           >
                             <Trash2 size={15} />
                           </button>
                         </div>
                       </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#646a82]">
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6d665c]">
                         <span>{task.status.replace("_", " ")}</span>
                         <span>{task.priority} priority</span>
                         {task.dueDate && <span>Due {task.dueDate}</span>}
@@ -443,40 +443,40 @@ function TaskBoard({ onUnauthorized, tasksError }) {
             )}
           </section>
 
-          <section aria-labelledby="task-form-heading" className="self-start border-t border-[#e1e3ee] pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
+          <section aria-labelledby="task-form-heading" className="self-start border-t border-[#e2d9cb] pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
             <h3 id="task-form-heading" className="text-sm font-semibold text-ink">
               {editingId ? "Edit task" : "Add a task"}
             </h3>
             <form onSubmit={saveTask} className="mt-4 space-y-4">
               <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Title</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Title</span>
                 <input
                   required
                   maxLength={255}
                   value={draft.title}
                   onChange={(event) => setDraft({ ...draft, title: event.target.value })}
                   placeholder="What needs to get done?"
-                  className="h-11 w-full rounded-xl border border-[#dfe1ec] bg-white px-3 text-sm text-ink placeholder:text-[#777b91] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                  className="h-11 w-full rounded-xl border border-[#e2d9cb] bg-white px-3 text-sm text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
                 />
               </label>
               <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Details</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Details</span>
                 <textarea
                   rows={3}
                   maxLength={5000}
                   value={draft.description}
                   onChange={(event) => setDraft({ ...draft, description: event.target.value })}
                   placeholder="Add context, dependencies, or notes"
-                  className="w-full resize-y rounded-xl border border-[#dfe1ec] bg-white px-3 py-2.5 text-sm leading-5 text-ink placeholder:text-[#777b91] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                  className="w-full resize-y rounded-xl border border-[#e2d9cb] bg-white px-3 py-2.5 text-sm leading-5 text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Status</span>
+                  <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Status</span>
                   <select
                     value={draft.status}
                     onChange={(event) => setDraft({ ...draft, status: event.target.value })}
-                    className="h-10 w-full rounded-lg border border-[#dfe1ec] bg-white px-2 text-xs text-ink focus:border-brand-500 focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-2 text-xs text-ink focus:border-brand-500 focus:outline-none"
                   >
                     <option value="TODO">To do</option>
                     <option value="IN_PROGRESS">In progress</option>
@@ -484,11 +484,11 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Priority</span>
+                  <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Priority</span>
                   <select
                     value={draft.priority}
                     onChange={(event) => setDraft({ ...draft, priority: event.target.value })}
-                    className="h-10 w-full rounded-lg border border-[#dfe1ec] bg-white px-2 text-xs text-ink focus:border-brand-500 focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-2 text-xs text-ink focus:border-brand-500 focus:outline-none"
                   >
                     <option value="LOW">Low</option>
                     <option value="MEDIUM">Medium</option>
@@ -497,12 +497,12 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                 </label>
               </div>
               <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Due date</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Due date</span>
                 <input
                   type="date"
                   value={draft.dueDate}
                   onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
-                  className="h-10 w-full rounded-lg border border-[#dfe1ec] bg-white px-3 text-sm text-ink focus:border-brand-500 focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-3 text-sm text-ink focus:border-brand-500 focus:outline-none"
                 />
               </label>
 
@@ -525,7 +525,7 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="h-10 rounded-lg border border-[#dfe1ec] px-3 text-sm font-semibold text-[#555b73] hover:bg-white"
+                    className="h-10 rounded-lg border border-[#e2d9cb] px-3 text-sm font-semibold text-[#655d52] hover:bg-white"
                   >
                     Cancel
                   </button>
@@ -566,7 +566,7 @@ function Sidebar({
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[264px] shrink-0 flex-col bg-[#17182b] px-5 py-5 text-[#d9d9e8] shadow-2xl shadow-[#17182b]/20 transition-transform duration-200 lg:static lg:z-auto lg:h-dvh lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[264px] shrink-0 flex-col bg-sidebar px-5 py-5 text-sidebar-text shadow-2xl shadow-[#292620]/25 transition-transform duration-200 lg:static lg:z-auto lg:h-dvh lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -575,7 +575,7 @@ function Sidebar({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-[#a9abc3] hover:bg-white/10 hover:text-white lg:hidden"
+            className="rounded-lg p-2 text-sidebar-muted hover:bg-white/10 hover:text-white lg:hidden"
             aria-label="Close menu"
           >
             <X size={18} />
@@ -586,14 +586,14 @@ function Sidebar({
           type="button"
           onClick={onNewChat}
           disabled={disabled}
-          className="mt-10 flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-bold text-white shadow-md shadow-brand-900/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-10 flex h-11 items-center justify-center gap-2 rounded-xl bg-accent text-sm font-bold text-ink shadow-md shadow-black/10 transition hover:bg-[#dfbd7e] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus size={17} />
           New plan
         </button>
 
         <div className="mt-9">
-          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8588a5]">
+          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-sidebar-faint">
             Your desk
           </p>
           <div className="space-y-1">
@@ -605,8 +605,8 @@ function Sidebar({
               }}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${
                 activeView === "assistant"
-                  ? "border border-white/[0.06] bg-white/[0.08] text-white shadow-inner"
-                  : "text-[#b8b9cc] hover:bg-white/[0.06] hover:text-white"
+                  ? "border border-white/[0.08] bg-sidebar-elevated text-white shadow-inner"
+                  : "text-sidebar-muted hover:bg-white/[0.06] hover:text-white"
               }`}
             >
               <ListTodo size={17} className="text-accent" />
@@ -620,8 +620,8 @@ function Sidebar({
               }}
               className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${
                 activeView === "tasks"
-                  ? "border border-white/[0.06] bg-white/[0.08] text-white shadow-inner"
-                  : "text-[#b8b9cc] hover:bg-white/[0.06] hover:text-white"
+                  ? "border border-white/[0.08] bg-sidebar-elevated text-white shadow-inner"
+                  : "text-sidebar-muted hover:bg-white/[0.06] hover:text-white"
               }`}
             >
               <Check size={17} className="text-accent" />
@@ -633,11 +633,11 @@ function Sidebar({
 
         <div className="mt-8 flex min-h-0 flex-1 flex-col">
           <div className="mb-3 flex items-center justify-between px-2">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8588a5]">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-sidebar-faint">
               Recent conversations
             </p>
             {sessionsLoading && (
-              <span className="text-[10px] text-[#a9abc3]" role="status">
+              <span className="text-[10px] text-sidebar-muted" role="status">
                 Loading
               </span>
             )}
@@ -656,14 +656,14 @@ function Sidebar({
                 className={`w-full truncate rounded-lg px-3 py-2.5 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
                   activeSessionId === session.sessionId
                     ? "bg-white/10 font-semibold text-white"
-                    : "text-[#b8b9cc] hover:bg-white/[0.06] hover:text-white"
+                    : "text-sidebar-muted hover:bg-white/[0.06] hover:text-white"
                 }`}
               >
                 {session.title}
               </button>
             ))}
             {!sessionsLoading && sessions.length === 0 && (
-              <p className="px-3 py-2 text-xs leading-5 text-[#a9abc3]">
+              <p className="px-3 py-2 text-xs leading-5 text-sidebar-muted">
                 Conversations you start will appear here.
               </p>
             )}
@@ -679,7 +679,7 @@ function Sidebar({
               <p className="truncate text-sm font-semibold text-white">
                 {email}
               </p>
-              <p className="mt-0.5 text-[10px] text-[#8588a5]">
+              <p className="mt-0.5 text-[10px] text-sidebar-faint">
                 Signed in
               </p>
             </div>
@@ -688,12 +688,12 @@ function Sidebar({
               onClick={onLogout}
               aria-label="Sign out"
               title="Sign out"
-              className="rounded-lg p-2 text-[#a9abc3] transition hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-2 text-sidebar-muted transition hover:bg-white/10 hover:text-white"
             >
               <LogOut size={16} />
             </button>
           </div>
-          <div className="flex items-center gap-2 px-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-[#8588a5]">
+          <div className="flex items-center gap-2 px-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-sidebar-faint">
             <span className="h-px w-4 bg-accent" />
             Private account
           </div>
@@ -712,7 +712,7 @@ function WelcomePanel({ onSuggestion, taskCount, onShowTasks }) {
             Let’s get the work
             <span className="block italic text-brand-600">in order.</span>
           </h1>
-          <p className="mt-4 max-w-[54ch] text-sm leading-6 text-[#565c75] sm:text-[15px]">
+          <p className="mt-4 max-w-[54ch] text-sm leading-6 text-[#655d52] sm:text-[15px]">
             {taskCount > 0
               ? `Your ${taskCount} saved ${taskCount === 1 ? "task is" : "tasks are"} available as context. Ask about priorities, deadlines, or blockers.`
               : "Add tasks to your workspace and I’ll use them to answer questions about your priorities and deadlines."}
@@ -739,13 +739,13 @@ function WelcomePanel({ onSuggestion, taskCount, onShowTasks }) {
                       <span className="block text-sm font-semibold text-ink">
                         {item.label}
                       </span>
-                      <span className="mt-1 block text-xs text-[#6b7087]">
+                      <span className="mt-1 block text-xs text-[#776f63]">
                         {item.description}
                       </span>
                     </span>
                     <ArrowRight
                       size={15}
-                      className="shrink-0 text-[#646a82] transition group-hover:translate-x-0.5 group-hover:text-brand-600"
+                      className="shrink-0 text-[#6d665c] transition group-hover:translate-x-0.5 group-hover:text-brand-600"
                     />
                   </button>
                 );
@@ -754,8 +754,8 @@ function WelcomePanel({ onSuggestion, taskCount, onShowTasks }) {
           </div>
         </section>
 
-        <aside className="self-start rounded-2xl border border-[#e1e3ee] bg-white p-5 shadow-panel sm:p-6 lg:mt-8">
-          <span className="inline-flex items-center gap-2 rounded-full bg-[#f0effa] px-3 py-1.5 text-xs font-semibold text-brand-700">
+        <aside className="self-start rounded-2xl border border-[#e2d9cb] bg-white p-5 shadow-panel sm:p-6 lg:mt-8">
+          <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700">
             <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
             Workspace status
           </span>
@@ -764,7 +764,7 @@ function WelcomePanel({ onSuggestion, taskCount, onShowTasks }) {
               ? `${taskCount} saved ${taskCount === 1 ? "task" : "tasks"}`
               : "Your task list starts here"}
           </h2>
-          <p className="mt-2 text-sm leading-6 text-[#646a82]">
+          <p className="mt-2 text-sm leading-6 text-[#6d665c]">
             {taskCount > 0
               ? "The assistant can now use your saved tasks to give more relevant answers."
               : "Create tasks with priorities and due dates. The assistant will be able to reference them."}
@@ -772,7 +772,7 @@ function WelcomePanel({ onSuggestion, taskCount, onShowTasks }) {
           <button
             type="button"
             onClick={onShowTasks}
-            className="mt-5 inline-flex items-center gap-2 border-t border-[#e8e8f0] pt-4 text-sm font-semibold text-brand-700 transition hover:text-brand-600"
+            className="mt-5 inline-flex items-center gap-2 border-t border-[#e8dfd3] pt-4 text-sm font-semibold text-brand-700 transition hover:text-brand-600"
           >
             {taskCount > 0 ? "Review my tasks" : "Add your first task"}
             <ArrowRight size={15} />
@@ -792,26 +792,26 @@ function MessageBubble({ message }) {
       <div
         className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md ${
           isUser
-            ? "bg-[#e9e9f2] text-[#666b83]"
-            : "bg-brand-600 text-white shadow-sm shadow-brand-900/20"
+            ? "bg-[#eee7dc] text-[#625b50]"
+            : "bg-brand-600 text-white shadow-sm shadow-black/20"
         }`}
       >
         {isUser ? <span className="text-[10px] font-bold">U</span> : <ListTodo size={16} />}
       </div>
       <div className={`max-w-[min(82%,720px)] ${isUser ? "text-right" : ""}`}>
         <div
-          className={`mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#646a82] ${
+          className={`mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6d665c] ${
             isUser ? "justify-end" : ""
           }`}
         >
           {isUser ? "You" : "Taskflow / Plan note"}
-          <span className="font-normal tracking-normal text-[#646a82]">{message.time}</span>
+          <span className="font-normal tracking-normal text-[#6d665c]">{message.time}</span>
         </div>
         <div
           className={`inline-block px-4 py-3 text-left text-sm leading-6 sm:px-5 sm:py-4 ${
             isUser
-              ? "rounded-2xl rounded-tr-md bg-brand-600 text-white shadow-md shadow-brand-900/15"
-              : "rounded-2xl border border-[#e4e5ef] bg-white text-[#34364d] shadow-soft"
+              ? "rounded-2xl rounded-tr-md bg-brand-600 text-white shadow-md shadow-black/15"
+              : "rounded-2xl border border-[#e2d9cb] bg-white text-[#3a352e] shadow-soft"
           }`}
         >
           {isUser ? (
@@ -824,8 +824,8 @@ function MessageBubble({ message }) {
             </div>
           )}
           {!isUser && message.citations?.length > 0 && (
-            <div className="mt-4 border-t border-[#e8e8f0] pt-3">
-              <p className="mb-2 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#646a82]">
+            <div className="mt-4 border-t border-[#e8dfd3] pt-3">
+              <p className="mb-2 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#6d665c]">
                 <FileText size={12} />
                 Sources
               </p>
@@ -838,7 +838,7 @@ function MessageBubble({ message }) {
                     <p className="text-[10px] font-bold text-brand-700">
                       {citation.source}
                     </p>
-                    <p className="mt-0.5 text-[11px] leading-5 text-[#6b7087]">
+                    <p className="mt-0.5 text-[11px] leading-5 text-[#776f63]">
                       {citation.snippet}
                     </p>
                   </div>
@@ -847,13 +847,91 @@ function MessageBubble({ message }) {
             </div>
           )}
           {!isUser && Number.isInteger(message.tokensUsed) && (
-            <p className="mt-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#646a82]">
+            <p className="mt-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#6d665c]">
               {message.tokensUsed} tokens used
             </p>
           )}
         </div>
       </div>
     </article>
+  );
+}
+
+function PendingActionCard({ action, busy, onResolve }) {
+  const isDelete = action.operation === "DELETE";
+  const subject = action.operation === "CREATE" ? action.title : action.taskTitle;
+  const changes = [];
+
+  if (action.operation === "UPDATE" && action.title) {
+    changes.push(`Rename to ${action.title}`);
+  }
+  if (action.description) changes.push(`Details: ${action.description}`);
+  if (action.clearDescription) changes.push("Clear task details");
+  if (action.status) changes.push(`Status: ${action.status.replaceAll("_", " ")}`);
+  if (action.priority) changes.push(`Priority: ${action.priority}`);
+  if (action.dueDate) changes.push(`Due: ${action.dueDate}`);
+  if (action.clearDueDate) changes.push("Clear due date");
+
+  return (
+    <section
+      aria-label="Task change awaiting confirmation"
+      className="max-w-[640px] rounded-2xl border border-success-100 bg-success-50 p-4 shadow-soft sm:p-5"
+    >
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white text-success-700">
+          {isDelete ? <Trash2 size={16} /> : <Check size={16} />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold text-ink">
+            {isDelete ? "Confirm task deletion" : `Review ${action.operation.toLowerCase()} proposal`}
+          </h3>
+          <p className="mt-1 text-sm leading-5 text-success-700">
+            {isDelete
+              ? `Delete “${subject}”? This cannot be undone.`
+              : action.operation === "CREATE"
+                ? `Create “${subject}” in your saved tasks?`
+                : `Apply these changes to “${subject}”?`}
+          </p>
+          {changes.length > 0 && (
+            <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto break-words text-xs leading-5 text-success-700">
+              {changes.map((change) => (
+                <li key={change}>{change}</li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-3 text-[10px] font-medium text-success-700">
+            Expires {new Date(action.expiresAt).toLocaleTimeString([], {
+              hour: "numeric",
+              minute: "2-digit",
+            })}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onResolve(action.id, "confirm")}
+              disabled={busy}
+              className={`inline-flex min-h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-white transition disabled:cursor-wait disabled:opacity-60 ${
+                isDelete
+                  ? "bg-rose-700 hover:bg-rose-800"
+                  : "bg-brand-600 hover:bg-brand-700"
+              }`}
+            >
+              <Check size={14} />
+              {isDelete ? "Confirm delete" : "Confirm change"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onResolve(action.id, "cancel")}
+              disabled={busy}
+              className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-success-100 bg-white px-3.5 text-xs font-semibold text-success-700 transition hover:bg-success-100 disabled:cursor-wait disabled:opacity-60"
+            >
+              <X size={14} />
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -876,6 +954,7 @@ function ChatPanel({
     activeView,
     messages,
     messagesLoading,
+    pendingActions,
     tasks,
   } = state;
   const sessionId = activeSessionId;
@@ -955,6 +1034,7 @@ function ChatPanel({
         type: "CHAT_SUCCEEDED",
         userId: auth.userId,
         sessionId: data.sessionId,
+        pendingAction: data.pendingAction,
         message: {
           id: `${Date.now()}-assistant`,
           role: "assistant",
@@ -977,6 +1057,59 @@ function ChatPanel({
     } finally {
       setBusy(false);
       textareaRef.current?.focus();
+    }
+  }
+
+  async function resolveTaskAction(actionId, resolution) {
+    if (busy || messagesLoading) return;
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/ai/actions/${encodeURIComponent(actionId)}/${resolution}`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${auth.token}` },
+        },
+      );
+      if (!response.ok) {
+        const requestError = new Error(await readError(response));
+        requestError.status = response.status;
+        throw requestError;
+      }
+
+      const data = await response.json();
+      dispatch({
+        type: "TASK_ACTION_RESOLVED",
+        userId: auth.userId,
+        sessionId,
+        actionId,
+        message: {
+          id: `${Date.now()}-assistant`,
+          role: "assistant",
+          content: data.answer,
+          citations: [],
+          time: formatTime(new Date()),
+        },
+      });
+      if (data.tasksChanged) onTasksChanged();
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        onLogout();
+        return;
+      }
+      if (requestError.status === 409 || requestError.status === 410) {
+        dispatch({
+          type: "TASK_ACTION_DISMISSED",
+          userId: auth.userId,
+          sessionId,
+          actionId,
+        });
+      }
+      setError(requestError.message || "Could not resolve this task proposal.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -1006,12 +1139,12 @@ function ChatPanel({
         onClose={() => setMenuOpen(false)}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-[#e5e6ef] bg-white px-4 sm:px-7">
+        <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-[#e2d9cb] bg-white px-4 sm:px-7">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            className="rounded-lg p-2 text-[#646a82] hover:bg-brand-50 lg:hidden"
+            className="rounded-lg p-2 text-[#6d665c] hover:bg-brand-50 lg:hidden"
             aria-label="Open navigation"
           >
             <Menu size={19} />
@@ -1027,7 +1160,7 @@ function ChatPanel({
                 </span>
               )}
             </div>
-            <p className="mt-1 hidden text-[9px] font-bold uppercase tracking-[0.16em] text-[#646a82] sm:block">
+            <p className="mt-1 hidden text-[9px] font-bold uppercase tracking-[0.16em] text-[#6d665c] sm:block">
               {activeView === "tasks" ? "Your personal task list" : "Saved conversations"}
             </p>
           </div>
@@ -1041,7 +1174,7 @@ function ChatPanel({
           <button
             type="button"
             onClick={onLogout}
-            className="flex items-center gap-2 border-l border-[#e5e6ef] pl-3 text-xs font-semibold text-[#646a82] transition hover:text-ink sm:pl-4"
+            className="flex items-center gap-2 border-l border-[#e2d9cb] pl-3 text-xs font-semibold text-[#6d665c] transition hover:text-ink sm:pl-4"
           >
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-100 text-[10px] font-bold text-brand-700">
               U
@@ -1066,7 +1199,7 @@ function ChatPanel({
           aria-relevant="additions text"
         >
           {messagesLoading ? (
-            <div className="mx-auto max-w-[800px] px-5 py-10 text-sm text-[#646a82]" role="status">
+            <div className="mx-auto max-w-[800px] px-5 py-10 text-sm text-[#6d665c]" role="status">
               Loading conversation…
             </div>
           ) : messages.length === 0 ? (
@@ -1080,16 +1213,24 @@ function ChatPanel({
               {messages.map((message) => (
                 <MessageBubble key={message.id} message={message} />
               ))}
+              {pendingActions.map((action) => (
+                <PendingActionCard
+                  key={action.id}
+                  action={action}
+                  busy={busy}
+                  onResolve={resolveTaskAction}
+                />
+              ))}
               {busy && (
                 <div className="flex items-start gap-3 sm:gap-4 animate-rise-in">
-                  <div                   className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-brand-900/20">
+                  <div                   className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-black/20">
                     <ListTodo size={16} />
                   </div>
                   <div>
-                    <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#646a82]">
+                    <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#6d665c]">
                       Preparing a response
                     </p>
-                    <div className="flex h-10 items-center gap-1.5 rounded-xl border border-[#e4e5ef] bg-white px-4 shadow-sm">
+                    <div className="flex h-10 items-center gap-1.5 rounded-xl border border-[#e2d9cb] bg-white px-4 shadow-sm">
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.2s]" />
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.1s]" />
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500" />
@@ -1127,14 +1268,14 @@ function ChatPanel({
                 block: "end",
               })
             }
-            className="absolute bottom-28 left-1/2 z-10 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-[#e1e3ee] bg-white text-[#646a82] shadow-soft hover:text-brand-600"
+            className="absolute bottom-28 left-1/2 z-10 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-[#e2d9cb] bg-white text-[#6d665c] shadow-soft hover:text-brand-600"
             aria-label="Scroll to latest message"
           >
             <ArrowDown size={16} />
           </button>
         )}
 
-        <div className="shrink-0 border-t border-[#e5e6ef] bg-white px-4 pb-4 pt-4 sm:px-7 sm:pb-5">
+        <div className="shrink-0 border-t border-[#e2d9cb] bg-white px-4 pb-4 pt-4 sm:px-7 sm:pb-5">
           <div className="mx-auto max-w-[800px]">
             {error && messages.length === 0 && (
               <div
@@ -1157,7 +1298,7 @@ function ChatPanel({
                 event.preventDefault();
                 sendMessage();
               }}
-              className="rounded-2xl border border-[#e1e3ee] bg-[#fcfcff] p-2 shadow-sm transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10"
+              className="rounded-2xl border border-[#e2d9cb] bg-[#fdfbf7] p-2 shadow-sm transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10"
             >
               <textarea
                 ref={textareaRef}
@@ -1165,29 +1306,29 @@ function ChatPanel({
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={onComposerKeyDown}
                 rows={1}
-                maxLength={10000}
+                maxLength={4000}
                 disabled={busy || messagesLoading}
                 placeholder="Ask a planning question..."
                 aria-label="Message the AI assistant"
-                className="max-h-36 min-h-[48px] w-full resize-y bg-transparent px-3 py-3 text-sm leading-6 text-ink placeholder:text-[#646a82] focus:outline-none disabled:opacity-60"
+                className="max-h-36 min-h-[48px] w-full resize-y bg-transparent px-3 py-3 text-sm leading-6 text-ink placeholder:text-[#6d665c] focus:outline-none disabled:opacity-60"
               />
               <div className="flex items-center justify-between px-2 pb-1">
-                <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-[#646a82]">
+                <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-[#6d665c]">
                   <span className="hidden sm:inline">Shift + Enter for a new line</span>
                   <span className="sm:hidden">Saved tasks: {tasks.length}</span>
                 </p>
                 <button
                   type="submit"
                   disabled={!query.trim() || busy || messagesLoading}
-                  className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-brand-900/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-[#e8e9f1] disabled:text-[#a7aabd] disabled:shadow-none"
+                  className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-black/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-[#e8dfd3] disabled:text-[#958a7a] disabled:shadow-none"
                   aria-label="Send message"
                 >
                   <Send size={16} />
                 </button>
               </div>
             </form>
-            <p className="mt-2.5 text-center text-[9px] uppercase tracking-[0.1em] text-[#646a82]">
-              Ask questions or tell me to create, update, complete, or delete a task.
+            <p className="mt-2.5 text-center text-[9px] uppercase tracking-[0.1em] text-[#6d665c]">
+              Task changes require your confirmation. Avoid sharing sensitive details.
             </p>
           </div>
         </div>
@@ -1353,6 +1494,7 @@ export default function App() {
           tokensUsed: message.tokensUsed,
           time: formatTime(new Date(message.createdAt)),
         })),
+        pendingActions: history.pendingActions || [],
       });
     } catch (requestError) {
       if (requestId !== historyRequestId.current) return;
@@ -1467,7 +1609,7 @@ export default function App() {
   if (authStatus === "checking") {
     return (
       <main className="grid min-h-screen place-items-center bg-paper px-6">
-        <p className="text-sm font-medium text-[#646a82]" role="status">
+        <p className="text-sm font-medium text-[#6d665c]" role="status">
           Restoring your secure session…
         </p>
       </main>

@@ -53,6 +53,7 @@ function createInitialState() {
     messages: [],
     messagesLoading: false,
     loadedSessionId: "",
+    pendingActions: [],
     sessionsRefreshVersion: 0,
     tasks: [],
     tasksLoaded: false,
@@ -73,6 +74,7 @@ function reducer(state, action) {
         messages: [],
         messagesLoading: false,
         loadedSessionId: "",
+        pendingActions: [],
         sessionsRefreshVersion: 0,
         tasks: [],
         tasksLoaded: false,
@@ -97,6 +99,7 @@ function reducer(state, action) {
         messages: [],
         messagesLoading: false,
         loadedSessionId: "",
+        pendingActions: [],
         sessionsRefreshVersion: 0,
         tasks: [],
         tasksLoaded: false,
@@ -122,6 +125,7 @@ function reducer(state, action) {
         messages: [],
         messagesLoading: true,
         loadedSessionId: "",
+        pendingActions: [],
       };
     case "MESSAGES_LOADED":
       if (
@@ -133,6 +137,7 @@ function reducer(state, action) {
       return {
         ...state,
         messages: action.messages,
+        pendingActions: action.pendingActions || [],
         messagesLoading: false,
         loadedSessionId: state.activeSessionId,
       };
@@ -145,6 +150,14 @@ function reducer(state, action) {
         ...state,
         activeSessionId: action.sessionId,
         messages: [...state.messages, action.message],
+        pendingActions: action.pendingAction
+          ? [
+              ...state.pendingActions.filter(
+                (pendingAction) => pendingAction.id !== action.pendingAction.id,
+              ),
+              action.pendingAction,
+            ]
+          : state.pendingActions,
         messagesLoading: false,
         loadedSessionId: action.sessionId,
         sessionsRefreshVersion: state.sessionsRefreshVersion + 1,
@@ -157,6 +170,35 @@ function reducer(state, action) {
         messages: [],
         messagesLoading: false,
         loadedSessionId: "",
+        pendingActions: [],
+      };
+    case "TASK_ACTION_RESOLVED":
+      if (
+        state.auth?.userId !== action.userId ||
+        state.activeSessionId !== action.sessionId
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        pendingActions: state.pendingActions.filter(
+          (pendingAction) => pendingAction.id !== action.actionId,
+        ),
+        messages: [...state.messages, action.message],
+        sessionsRefreshVersion: state.sessionsRefreshVersion + 1,
+      };
+    case "TASK_ACTION_DISMISSED":
+      if (
+        state.auth?.userId !== action.userId ||
+        state.activeSessionId !== action.sessionId
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        pendingActions: state.pendingActions.filter(
+          (pendingAction) => pendingAction.id !== action.actionId,
+        ),
       };
     case "TASKS_LOADING":
       if (state.auth?.userId !== action.userId) return state;

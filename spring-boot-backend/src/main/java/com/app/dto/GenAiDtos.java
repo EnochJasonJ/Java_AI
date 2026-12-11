@@ -59,7 +59,7 @@ public final class GenAiDtos {
             boolean clearDueDate) {
     }
 
-    public record ChatQueryRequest(String sessionId, @NotBlank String query) {
+    public record ChatQueryRequest(String sessionId, @NotBlank @Size(max = 4000) String query) {
     }
 
     public record ChatQueryResponse(
@@ -67,7 +67,25 @@ public final class GenAiDtos {
             String answer,
             List<CitationDto> citations,
             Integer tokensUsed,
-            boolean tasksChanged) {
+            boolean tasksChanged,
+            PendingTaskActionDto pendingAction) {
+    }
+
+    public record PendingTaskActionDto(
+            String id,
+            TaskActionOperation operation,
+            String taskTitle,
+            String title,
+            String description,
+            TaskItem.Status status,
+            TaskItem.Priority priority,
+            LocalDate dueDate,
+            boolean clearDescription,
+            boolean clearDueDate,
+            Instant expiresAt) {
+    }
+
+    public record ChatActionResolutionResponse(String answer, boolean tasksChanged) {
     }
 
     public record RegisterRequest(
@@ -116,7 +134,8 @@ public final class GenAiDtos {
     public record ChatHistoryResponse(
             String sessionId,
             String title,
-            List<ChatMessageDto> messages) {
+            List<ChatMessageDto> messages,
+            List<PendingTaskActionDto> pendingActions) {
     }
 
     public record TaskWriteRequest(

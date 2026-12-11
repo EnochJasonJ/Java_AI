@@ -40,6 +40,18 @@ If MySQL is installed directly on your system, run the migration from the reposi
 mysql -h 127.0.0.1 -P 3306 -u root -p secure_genai < mysql/migrations/002_create_tasks.sql
 ```
 
+Add persisted assistant task proposals with the next migration:
+
+```bash
+docker compose exec -T mysql mysql -uapp -papp-password-change-me < mysql/migrations/003_create_ai_pending_actions.sql
+```
+
+For a locally installed MySQL server:
+
+```bash
+mysql -h 127.0.0.1 -P 3306 -u root -p secure_genai < mysql/migrations/003_create_ai_pending_actions.sql
+```
+
 Replace `root` with the database username configured for Spring Boot (the default is `app`). The `-p` option prompts for that account's password.
 
 ## Start FastAPI
@@ -58,7 +70,7 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 Swagger docs are available at [http://localhost:8000/docs](http://localhost:8000/docs). The service fails closed if `GENAI_INTERNAL_SECRET` is unset and returns `503 Service Unavailable` if `GEMINI_API_KEY` is unset. There are no mock answers or sample task records. Get a Gemini key from [Google AI Studio](https://aistudio.google.com/apikey), then restart FastAPI after editing `.env`.
 
-When Gemini is configured, the user's query and up to 30 of that authenticated account's saved tasks are sent to Google; internal user and session IDs are not sent. Gemini calls use `store=false`. Do not store sensitive secrets in task descriptions. The assistant cites saved task IDs for task-grounded answers.
+When Gemini is configured, queries are limited to 4,000 characters, generated answers to 6,000 characters, and model output to 2,048 tokens. The user's query and up to 30 of that authenticated account's saved tasks are sent to Google; internal user and session IDs are not sent, and task IDs are replaced with request-scoped references. Gemini calls use `store=false` and safety filters, with blocked requests returning a safe refusal. Do not store sensitive secrets in task descriptions. The assistant cites saved tasks for task-grounded answers.
 
 ## Start Spring Boot
 
@@ -77,7 +89,7 @@ Accounts and tasks are stored in MySQL with per-user ownership; passwords use BC
 
 The authenticated task API supports `GET /api/tasks`, `POST /api/tasks`, `PUT /api/tasks/{id}`, and `DELETE /api/tasks/{id}`. Task fields are `title`, optional `description`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `priority` (`LOW`, `MEDIUM`, `HIGH`), and optional ISO `dueDate`.
 
-In chat, explicitly ask the assistant to create, update, complete, or delete a task. It applies changes only to the signed-in account; updates and deletions require an unambiguous saved-task match. If it cannot identify the task, use **My tasks** or include the task's exact title.
+In chat, explicitly ask the assistant to create, update, complete, or delete a task. The assistant proposes changes but does not apply them until you confirm in the conversation. Proposals expire after 15 minutes; updates and deletions require an unambiguous saved-task match.
 
 ## Start the React frontend
 
@@ -141,7 +153,7 @@ curl -i http://localhost:8080/api/ai/chat \
   -d '{"query":"What tasks do I have, and what should I prioritize?"}'
 ```
 
-The reply includes citations with `task/<id>` sources for records from your account. The frontend offers the same task operations under **My tasks**.
+The reply includes citations for records from your account. The frontend offers the same task operations under **My tasks**.
 
 ### Chat persistence
 
@@ -152,7 +164,7 @@ curl -i http://localhost:8080/api/ai/chat \
   -d '{"query":"Help me plan a focused week. Ask what commitments and constraints you need to know."}'
 ```
 
-With `GEMINI_API_KEY` configured, expect `200 OK`, a generated `sessionId`, an answer, task citations when saved tasks are relevant, `tokensUsed`, and `tasksChanged` (`true` when the assistant successfully mutates a task). Without the key, the service returns `503` instead of a fabricated answer. The session and messages are stored in MySQL when the request succeeds. To inspect them:
+With `GEMINI_API_KEY` configured, expect `200 OK`, a generated `sessionId`, an answer, task citations when saved tasks are relevant, `tokensUsed`, `tasksChanged` (`false` for chat proposals), and `pendingAction` when the assistant proposes a mutation. Mutations require `POST /api/ai/actions/{actionId}/confirm`; use `/cancel` to dismiss a proposal. Without the key, the service returns `503` instead of a fabricated answer. The session, messages, and pending actions are stored in MySQL. To inspect them:
 
 ```bash
 docker compose exec mysql mysql -uapp -papp-password-change-me secure_genai \

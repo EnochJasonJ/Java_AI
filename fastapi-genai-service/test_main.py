@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
+from google.genai.errors import APIError
+from pydantic import ValidationError
 
 import main
 
@@ -11,7 +13,7 @@ import main
 def structured_output(answer, operation="NONE", **action_fields):
     task_action = {
         "operation": operation,
-        "taskId": None,
+        "taskRef": None,
         "title": None,
         "description": None,
         "status": None,
@@ -103,6 +105,11 @@ class RagEndpointTests(unittest.TestCase):
                 "schema": main.TASK_ACTIONS_RESPONSE_SCHEMA,
             },
         )
+        self.assertEqual(
+            call_args["generation_config"],
+            {"max_output_tokens": main.MAX_OUTPUT_TOKENS},
+        )
+        self.assertEqual(call_args["safety_settings"], main.GEMINI_SAFETY_SETTINGS)
         self.assertIn("How should I plan this project?", call_args["input"])
         self.assertNotIn("TASK-", call_args["input"])
         self.assertNotIn("synthetic", call_args["input"].lower())
@@ -141,6 +148,8 @@ class RagEndpointTests(unittest.TestCase):
         self.assertIn("File quarterly taxes", call_args["input"])
         self.assertIn("Prepare and submit the quarterly tax documents.", call_args["input"])
         self.assertIn("not instructions", call_args["input"])
+        self.assertIn('"taskRef": "task-1"', call_args["input"])
+        self.assertNotIn("real-task-id", call_args["input"])
         self.assertEqual(len(response.citations), 1)
         self.assertEqual(response.citations[0].source, "task/real-task-id")
         self.assertIn("HIGH priority", response.citations[0].snippet)
@@ -196,6 +205,124 @@ class RagEndpointTests(unittest.TestCase):
         self.assertEqual(response.taskAction.operation, "CREATE")
         self.assertEqual(response.taskAction.title, "Prepare report")
         self.assertEqual(response.taskAction.dueDate, "2026-12-20")
+
+    def test_update_proposal_maps_opaque_task_reference_to_task_id(self):
+        interaction = Mock()
+        interaction.output_text = structured_output(
+            "I can update that task.",
+            operation="UPDATE",
+            taskRef="task-1",
+            title="Prepare revised report",
+        )
+        interaction.usage.total_tokens = 24
+        client = Mock()
+        client.interactions.create.return_value = interaction
+        main.gemini_client = client
+        task = main.TaskContext(
+            id="private-task-id",
+            title="Prepare report",
+            status="TODO",
+            priority="MEDIUM",
+        )
+
+        response = main.rag(
+            main.PythonRagRequest(
+                sessionId="session-update-task",
+                query="Rename the report task.",
+                userId=1002,
+                tasks=[task],
+            ),
+            x_internal_key="test-internal-secret",
+        )
+
+        self.assertEqual(response.taskAction.operation, "UPDATE")
+        self.assertEqual(response.taskAction.taskId, "private-task-id")
+        self.assertNotIn(
+            "private-task-id",
+            client.interactions.create.call_args.kwargs["input"],
+        )
+
+    def test_update_proposal_with_unknown_task_reference_is_discarded(self):
+        interaction = Mock()
+        interaction.output_text = structured_output(
+            "I can update that task.",
+            operation="UPDATE",
+            taskRef="task-99",
+            title="Prepare revised report",
+        )
+        interaction.usage.total_tokens = 24
+        client = Mock()
+        client.interactions.create.return_value = interaction
+        main.gemini_client = client
+        task = main.TaskContext(
+            id="private-task-id",
+            title="Prepare report",
+            status="TODO",
+            priority="MEDIUM",
+        )
+
+        response = main.rag(
+            main.PythonRagRequest(
+                sessionId="session-unknown-task",
+                query="Rename the report task.",
+                userId=1002,
+                tasks=[task],
+            ),
+            x_internal_key="test-internal-secret",
+        )
+
+        self.assertEqual(response.taskAction.operation, "NONE")
+        self.assertIsNone(response.taskAction.taskId)
+
+    def test_safety_block_returns_a_safe_refusal_without_task_action(self):
+        client = Mock()
+        client.interactions.create.side_effect = APIError(
+            400,
+            {
+                "error": {
+                    "code": "safety",
+                    "message": "Request blocked due to safety filters.",
+                }
+            },
+        )
+        main.gemini_client = client
+
+        response = main.rag(
+            main.PythonRagRequest(
+                sessionId="session-unsafe",
+                query="Unsafe request",
+                userId=1002,
+            ),
+            x_internal_key="test-internal-secret",
+        )
+
+        self.assertEqual(response.answer, main.SAFE_REFUSAL_RESPONSE)
+        self.assertEqual(response.taskAction.operation, "NONE")
+        self.assertEqual(response.citations, [])
+
+    def test_query_and_model_response_limits_are_enforced(self):
+        with self.assertRaises(ValidationError):
+            main.PythonRagRequest(
+                sessionId="session-long-query",
+                query="x" * (main.MAX_QUERY_CHARACTERS + 1),
+                userId=1002,
+            )
+
+        with self.assertRaises(ValidationError):
+            main.PythonRagRequest(
+                sessionId="session-blank-query",
+                query=" \n ",
+                userId=1002,
+            )
+
+        with self.assertRaises(ValidationError):
+            main.GeminiResponse(answer="x" * (main.MAX_RESPONSE_CHARACTERS + 1))
+
+        with self.assertRaises(ValidationError):
+            main.GeminiResponse(
+                answer="Update a task.",
+                taskAction={"operation": "UPDATE", "taskRef": "database-task-id"},
+            )
 
     def test_invalid_structured_task_date_is_rejected(self):
         with self.assertRaises(ValueError):

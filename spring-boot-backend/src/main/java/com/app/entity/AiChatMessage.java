@@ -53,4 +53,28 @@ public class AiChatMessage {
         this.citationsJson = citationsJson;
         this.tokensUsed = tokensUsed;
     }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Role getRole() {
+        return role;
+    }
+
+    public String getContent() {
+        return content;
+    }
+
+    public String getCitationsJson() {
+        return citationsJson;
+    }
+
+    public int getTokensUsed() {
+        return tokensUsed;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
 }

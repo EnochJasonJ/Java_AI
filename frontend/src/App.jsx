@@ -1,46 +1,47 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowRight,
-  ArrowUpRight,
   CalendarDays,
-  ChevronDown,
+  Check,
   CircleHelp,
-  Command,
   FileText,
   Flag,
   LockKeyhole,
+  ListTodo,
   LogOut,
   Menu,
-  MessageSquareText,
+  Pencil,
   Plus,
   Send,
-  ShieldCheck,
-  Sparkles,
   Target,
+  Trash2,
   X,
 } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { useAppState } from "./state/AppState.jsx";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 
 const suggestions = [
   {
     icon: Target,
-    label: "Help me prioritize",
-    prompt: "What should I prioritize this week?",
-    tone: "violet",
+    label: "Plan my week",
+    description: "Shape a realistic plan around your commitments.",
+    prompt: "Help me plan my week. Ask for the commitments and constraints you need.",
   },
   {
     icon: CalendarDays,
-    label: "Upcoming deadlines",
-    prompt: "Summarize my upcoming deadlines",
-    tone: "blue",
+    label: "Break down a project",
+    description: "Turn a broad goal into manageable steps.",
+    prompt: "Help me break down a project into manageable steps.",
   },
   {
     icon: Flag,
-    label: "Find blockers",
-    prompt: "Analyze my current blockers",
-    tone: "orange",
+    label: "Choose a next step",
+    description: "Find a useful way forward when work feels complex.",
+    prompt: "How can I choose the next useful step on a complex task?",
   },
 ];
 
@@ -60,19 +61,35 @@ async function readError(response) {
   }
 }
 
+async function apiRequest(path, token, options = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  if (!response.ok) {
+    const error = new Error(await readError(response));
+    error.status = response.status;
+    throw error;
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
 function BrandMark({ compact = false }) {
   return (
     <div className="flex items-center gap-3">
-      <div className="grid h-10 w-10 place-items-center rounded-[14px] bg-brand-600 text-white shadow-lg shadow-brand-600/20">
-        <Sparkles size={20} strokeWidth={2.2} />
+      <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-md shadow-brand-900/20">
+        <ListTodo size={21} strokeWidth={2} />
       </div>
       {!compact && (
         <div>
           <div className="text-[15px] font-bold tracking-[-0.03em] text-white">
-            taskflow<span className="text-indigo-300">.</span>
+            taskflow<span className="text-accent">.</span>
           </div>
-          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-            AI workspace
+          <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#a9abc3]">
+            Task planning desk
           </div>
         </div>
       )}
@@ -81,66 +98,55 @@ function BrandMark({ compact = false }) {
 }
 
 function LoginScreen({ onLogin, busy, error }) {
-  const [userId, setUserId] = useState("1001");
+  const [mode, setMode] = useState("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
   function submit(event) {
     event.preventDefault();
-    onLogin(userId);
+    onLogin({ email, password }, mode);
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f8fc]">
+    <main className="min-h-screen bg-paper">
       <div className="grid min-h-screen lg:grid-cols-[1.05fr_0.95fr]">
-        <section className="relative hidden overflow-hidden bg-[#151b2d] px-12 py-10 lg:flex lg:flex-col lg:justify-between xl:px-20">
-          <div className="absolute -right-36 -top-32 h-[440px] w-[440px] rounded-full border border-white/[0.06]" />
-          <div className="absolute -right-20 -top-16 h-[310px] w-[310px] rounded-full border border-white/[0.08]" />
-          <div className="absolute -bottom-48 -left-24 h-[460px] w-[460px] rounded-full border border-white/[0.06]" />
-          <div className="absolute inset-0 opacity-[0.13] [background:radial-gradient(circle_at_78%_22%,#6878f5,transparent_34%)]" />
-
+        <section className="auth-hero relative hidden px-12 py-10 lg:flex lg:flex-col lg:justify-between xl:px-20">
           <BrandMark />
 
           <div className="relative z-10 max-w-xl pb-10">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-indigo-300/20 bg-indigo-300/[0.08] px-3 py-1.5 text-xs font-medium text-indigo-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              Your work, with a little more clarity
-            </div>
-            <h1 className="text-5xl font-semibold leading-[1.12] tracking-[-0.045em] text-white xl:text-[60px]">
-              Make space for
-              <span className="block bg-gradient-to-r from-indigo-300 to-sky-200 bg-clip-text text-transparent">
-                meaningful work.
-              </span>
+            <h1 className="max-w-lg font-display text-5xl font-medium leading-[1.04] tracking-[-0.035em] text-white xl:text-[58px]">
+              Put the right
+              <span className="block italic text-accent">work in motion.</span>
             </h1>
-            <p className="mt-6 max-w-md text-[16px] leading-7 text-slate-400">
-              Get a clearer view of your tasks, uncover what’s holding work
-              back, and decide what deserves your focus next.
+            <p className="mt-4 max-w-md text-[15px] leading-7 text-[#c2c3d6]">
+              Get general planning guidance now. Your task workspace isn’t
+              connected, so the assistant won’t automatically know your tasks.
             </p>
 
-            <div className="mt-10 flex items-center gap-4 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-4">
-              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-indigo-400/15 text-indigo-200">
-                <ShieldCheck size={20} />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-100">
-                  Private by design
-                </p>
-                <p className="mt-1 text-xs leading-5 text-slate-400">
-                  Your chats are tied to your account and protected by secure
-                  authentication.
-                </p>
-              </div>
+            <div className="mt-7 max-w-md rounded-2xl border border-white/10 bg-white/[0.06] p-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-accent">
+                Your workspace
+              </p>
+              <p className="mt-2 text-base font-semibold text-white">
+                Build your own task list
+              </p>
+              <p className="mt-2 text-sm leading-6 text-[#c2c3d6]">
+                Add your tasks after signing in. The assistant can then use them
+                to answer questions about your work.
+              </p>
             </div>
           </div>
 
-          <p className="relative z-10 text-xs text-slate-500">
-            Thoughtful planning starts with a good question.
+          <p className="relative z-10 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#aaaac2]">
+            Private, account-owned tasks
           </p>
         </section>
 
         <section className="flex items-center justify-center px-6 py-12 sm:px-10">
           <div className="w-full max-w-[410px]">
             <div className="mb-12 flex items-center gap-3 lg:hidden">
-              <div className="grid h-10 w-10 place-items-center rounded-[14px] bg-brand-600 text-white">
-                <Sparkles size={20} />
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-brand-900/20">
+                <ListTodo size={21} />
               </div>
               <span className="text-lg font-bold tracking-tight">
                 taskflow<span className="text-brand-600">.</span>
@@ -148,35 +154,44 @@ function LoginScreen({ onLogin, busy, error }) {
             </div>
 
             <div className="mb-8">
-              <div className="mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-600">
-                <LockKeyhole size={21} />
+              <div className="mb-5 grid h-11 w-11 place-items-center rounded-2xl bg-brand-100 text-brand-600">
+                <LockKeyhole size={19} />
               </div>
-              <p className="text-sm font-semibold text-brand-600">
-                Welcome to taskflow AI
-              </p>
-              <h2 className="mt-2 text-[32px] font-semibold tracking-[-0.04em] text-ink">
-                Sign in to your workspace
+              <h2 className="mt-2 font-display text-[36px] font-medium leading-tight tracking-[-0.035em] text-ink">
+                {mode === "login" ? "Welcome back." : "Create your account."}
               </h2>
               <p className="mt-2 text-sm leading-6 text-muted">
-                Use a development user ID to get a signed access token and
-                start chatting.
+                Your account and conversations stay with your workspace.
               </p>
             </div>
 
             <form onSubmit={submit} className="space-y-5">
               <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">
-                  User ID
-                </span>
+                <span className="mb-2 block text-sm font-semibold text-slate-700">Email address</span>
                 <input
-                  type="number"
-                  min="1"
-                  step="1"
+                  type="email"
+                  autoComplete="email"
                   required
-                  value={userId}
-                  onChange={(event) => setUserId(event.target.value)}
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-ink shadow-sm transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
-                  placeholder="For example, 1001"
+                  maxLength={254}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className="h-12 w-full rounded-xl border border-[#e1e3ee] bg-white px-4 text-sm text-ink shadow-sm transition placeholder:text-[#6b7087] hover:border-brand-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                  placeholder="you@example.com"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-2 block text-sm font-semibold text-slate-700">Password</span>
+                <input
+                  type="password"
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
+                  required
+                  minLength={mode === "register" ? 12 : undefined}
+                  maxLength={72}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  className="h-12 w-full rounded-xl border border-[#e1e3ee] bg-white px-4 text-sm text-ink shadow-sm transition placeholder:text-[#6b7087] hover:border-brand-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                  placeholder={mode === "register" ? "At least 12 characters" : "Your password"}
                 />
               </label>
 
@@ -191,27 +206,39 @@ function LoginScreen({ onLogin, busy, error }) {
 
               <button
                 type="submit"
-                disabled={busy || !userId}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={busy || !email || !password}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-md shadow-brand-900/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {busy ? "Signing in..." : "Continue to workspace"}
+                {busy
+                  ? mode === "login" ? "Signing in..." : "Creating account..."
+                  : mode === "login" ? "Sign in" : "Create account"}
                 {!busy && <ArrowRight size={17} />}
               </button>
             </form>
 
-            <div className="mt-7 flex items-start gap-3 rounded-xl bg-slate-100/80 p-4">
+            <p className="mt-6 text-center text-sm text-[#646a82]">
+              {mode === "login" ? "New here?" : "Already have an account?"}{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode(mode === "login" ? "register" : "login");
+                  setPassword("");
+                }}
+                className="font-semibold text-brand-700 underline decoration-brand-300 underline-offset-4 hover:text-brand-600"
+              >
+                {mode === "login" ? "Create an account" : "Sign in"}
+              </button>
+            </p>
+
+            <div className="mt-7 flex items-start gap-3 rounded-xl border border-brand-100 bg-brand-50 p-4">
               <CircleHelp size={17} className="mt-0.5 shrink-0 text-slate-500" />
               <p className="text-xs leading-5 text-slate-500">
-                This demo uses the development-only mock login endpoint. The
-                backend must be running with{" "}
-                <code className="rounded bg-white px-1 py-0.5 text-[11px] text-slate-700">
-                  MOCK_LOGIN_ENABLED=true
-                </code>
-                .
+                Passwords are stored as BCrypt hashes. Use a unique password;
+                account recovery is not available yet.
               </p>
             </div>
-            <p className="mt-8 text-center text-xs text-slate-400">
-              Secure GenAI task assistant · JWT protected
+            <p className="mt-8 text-center text-xs text-[#646a82]">
+              Secure GenAI task assistant · authenticated with JWT
             </p>
           </div>
         </section>
@@ -220,7 +247,314 @@ function LoginScreen({ onLogin, busy, error }) {
   );
 }
 
-function Sidebar({ userId, onNewChat, onLogout, open, onClose }) {
+function TaskBoard({ onUnauthorized, tasksError }) {
+  const { state, dispatch } = useAppState();
+  const { auth, tasks, tasksLoaded } = state;
+  const [draft, setDraft] = useState({
+    title: "",
+    description: "",
+    status: "TODO",
+    priority: "MEDIUM",
+    dueDate: "",
+  });
+  const [editingId, setEditingId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  function resetForm() {
+    setEditingId("");
+    setDraft({
+      title: "",
+      description: "",
+      status: "TODO",
+      priority: "MEDIUM",
+      dueDate: "",
+    });
+  }
+
+  function editTask(task) {
+    setEditingId(task.id);
+    setDraft({
+      title: task.title,
+      description: task.description || "",
+      status: task.status,
+      priority: task.priority,
+      dueDate: task.dueDate || "",
+    });
+    setError("");
+  }
+
+  async function saveTask(event) {
+    event.preventDefault();
+    if (!draft.title.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    const body = {
+      ...draft,
+      title: draft.title.trim(),
+      description: draft.description.trim(),
+      dueDate: draft.dueDate || null,
+    };
+
+    try {
+      const task = await apiRequest(
+        editingId ? `/api/tasks/${encodeURIComponent(editingId)}` : "/api/tasks",
+        auth.token,
+        {
+          method: editingId ? "PUT" : "POST",
+          body: JSON.stringify(body),
+        },
+      );
+      dispatch({ type: "TASK_SAVED", userId: auth.userId, task });
+      resetForm();
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(requestError.message || "Could not save this task.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteTask(task) {
+    if (busy || !window.confirm(`Delete “${task.title}”? This cannot be undone.`)) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest(`/api/tasks/${encodeURIComponent(task.id)}`, auth.token, {
+        method: "DELETE",
+      });
+      dispatch({ type: "TASK_REMOVED", userId: auth.userId, taskId: task.id });
+      if (editingId === task.id) resetForm();
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(requestError.message || "Could not delete this task.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="chat-scroll min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-[1050px] px-5 py-8 sm:px-8 sm:py-10">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#e1e3ee] pb-6 sm:flex-row sm:items-end">
+          <div>
+            <h2 className="font-display text-3xl font-medium tracking-[-0.03em] text-ink">
+              Your tasks, in one place.
+            </h2>
+            <p className="mt-2 max-w-[60ch] text-sm leading-6 text-[#646a82]">
+              Tasks you save here are private to your account and are used to ground the assistant’s answers.
+            </p>
+          </div>
+          <span className="text-sm font-semibold text-brand-700">
+            {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+          </span>
+        </div>
+
+        <div className="grid gap-8 pt-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <section aria-labelledby="task-list-heading">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 id="task-list-heading" className="text-sm font-semibold text-ink">
+                Saved tasks
+              </h3>
+              {!tasksLoaded && (
+                <span className="text-xs text-[#646a82]" role="status">
+                  Loading…
+                </span>
+              )}
+            </div>
+
+            {!tasksLoaded ? (
+              <p className="py-5 text-sm text-[#646a82]" role="status">
+                Loading your tasks…
+              </p>
+            ) : tasks.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#cfd1e1] bg-white/70 px-6 py-10 text-center">
+                <ListTodo size={24} className="mx-auto text-brand-600" />
+                <h4 className="mt-4 text-base font-semibold text-ink">No saved tasks yet</h4>
+                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#646a82]">
+                  Add a real task and the assistant can help prioritize it, summarize its deadline, or break it down.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#e3e4ee]">
+                {tasks.map((task) => (
+                  <article key={task.id} className="flex gap-4 py-4 first:pt-1">
+                    <span
+                      className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${
+                        task.status === "DONE"
+                          ? "bg-[#7e8298]"
+                          : task.priority === "HIGH"
+                            ? "bg-[#d65e61]"
+                            : task.priority === "MEDIUM"
+                              ? "bg-[#c18a37]"
+                              : "bg-[#4b8c81]"
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h4 className={`break-words text-sm font-semibold ${task.status === "DONE" ? "text-[#777b91] line-through" : "text-ink"}`}>
+                            {task.title}
+                          </h4>
+                          {task.description && (
+                            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#646a82]">
+                              {task.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => editTask(task)}
+                            aria-label={`Edit ${task.title}`}
+                            className="rounded-lg p-2 text-[#646a82] transition hover:bg-brand-50 hover:text-brand-700"
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteTask(task)}
+                            disabled={busy}
+                            aria-label={`Delete ${task.title}`}
+                            className="rounded-lg p-2 text-[#646a82] transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#646a82]">
+                        <span>{task.status.replace("_", " ")}</span>
+                        <span>{task.priority} priority</span>
+                        {task.dueDate && <span>Due {task.dueDate}</span>}
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="task-form-heading" className="self-start border-t border-[#e1e3ee] pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
+            <h3 id="task-form-heading" className="text-sm font-semibold text-ink">
+              {editingId ? "Edit task" : "Add a task"}
+            </h3>
+            <form onSubmit={saveTask} className="mt-4 space-y-4">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Title</span>
+                <input
+                  required
+                  maxLength={255}
+                  value={draft.title}
+                  onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                  placeholder="What needs to get done?"
+                  className="h-11 w-full rounded-xl border border-[#dfe1ec] bg-white px-3 text-sm text-ink placeholder:text-[#777b91] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Details</span>
+                <textarea
+                  rows={3}
+                  maxLength={5000}
+                  value={draft.description}
+                  onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+                  placeholder="Add context, dependencies, or notes"
+                  className="w-full resize-y rounded-xl border border-[#dfe1ec] bg-white px-3 py-2.5 text-sm leading-5 text-ink placeholder:text-[#777b91] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                />
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Status</span>
+                  <select
+                    value={draft.status}
+                    onChange={(event) => setDraft({ ...draft, status: event.target.value })}
+                    className="h-10 w-full rounded-lg border border-[#dfe1ec] bg-white px-2 text-xs text-ink focus:border-brand-500 focus:outline-none"
+                  >
+                    <option value="TODO">To do</option>
+                    <option value="IN_PROGRESS">In progress</option>
+                    <option value="DONE">Done</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Priority</span>
+                  <select
+                    value={draft.priority}
+                    onChange={(event) => setDraft({ ...draft, priority: event.target.value })}
+                    className="h-10 w-full rounded-lg border border-[#dfe1ec] bg-white px-2 text-xs text-ink focus:border-brand-500 focus:outline-none"
+                  >
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                  </select>
+                </label>
+              </div>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#4e536c]">Due date</span>
+                <input
+                  type="date"
+                  value={draft.dueDate}
+                  onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
+                  className="h-10 w-full rounded-lg border border-[#dfe1ec] bg-white px-3 text-sm text-ink focus:border-brand-500 focus:outline-none"
+                />
+              </label>
+
+              {(error || tasksError) && (
+                <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700">
+                  {error || tasksError}
+                </p>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={busy || !draft.title.trim()}
+                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {editingId ? <Check size={15} /> : <Plus size={15} />}
+                  {busy ? "Saving…" : editingId ? "Save changes" : "Save task"}
+                </button>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    className="h-10 rounded-lg border border-[#dfe1ec] px-3 text-sm font-semibold text-[#555b73] hover:bg-white"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </form>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Sidebar({
+  email,
+  activeView,
+  tasksCount,
+  onShowTasks,
+  onShowAssistant,
+  sessions,
+  activeSessionId,
+  sessionsLoading,
+  onSelectSession,
+  onNewChat,
+  onLogout,
+  disabled,
+  open,
+  onClose,
+}) {
   return (
     <>
       {open && (
@@ -232,7 +566,7 @@ function Sidebar({ userId, onNewChat, onLogout, open, onClose }) {
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[264px] shrink-0 flex-col bg-[#151b2d] px-5 py-5 text-slate-300 transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[264px] shrink-0 flex-col bg-[#17182b] px-5 py-5 text-[#d9d9e8] shadow-2xl shadow-[#17182b]/20 transition-transform duration-200 lg:static lg:z-auto lg:h-dvh lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -241,7 +575,7 @@ function Sidebar({ userId, onNewChat, onLogout, open, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+            className="rounded-lg p-2 text-[#a9abc3] hover:bg-white/10 hover:text-white lg:hidden"
             aria-label="Close menu"
           >
             <X size={18} />
@@ -251,44 +585,102 @@ function Sidebar({ userId, onNewChat, onLogout, open, onClose }) {
         <button
           type="button"
           onClick={onNewChat}
-          className="mt-10 flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-500"
+          disabled={disabled}
+          className="mt-10 flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-bold text-white shadow-md shadow-brand-900/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Plus size={17} />
-          New conversation
+          New plan
         </button>
 
         <div className="mt-9">
-          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-            Workspace
+          <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8588a5]">
+            Your desk
           </p>
-          <div className="flex items-center gap-3 rounded-xl bg-white/[0.08] px-3 py-3 text-sm font-medium text-white">
-            <MessageSquareText size={17} className="text-indigo-300" />
-            AI assistant
-            <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                onShowAssistant();
+                onClose();
+              }}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${
+                activeView === "assistant"
+                  ? "border border-white/[0.06] bg-white/[0.08] text-white shadow-inner"
+                  : "text-[#b8b9cc] hover:bg-white/[0.06] hover:text-white"
+              }`}
+            >
+              <ListTodo size={17} className="text-accent" />
+              Task advisor
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onShowTasks();
+                onClose();
+              }}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${
+                activeView === "tasks"
+                  ? "border border-white/[0.06] bg-white/[0.08] text-white shadow-inner"
+                  : "text-[#b8b9cc] hover:bg-white/[0.06] hover:text-white"
+              }`}
+            >
+              <Check size={17} className="text-accent" />
+              My tasks
+              <span className="ml-auto rounded-full bg-white/10 px-2 py-0.5 text-[10px]">{tasksCount}</span>
+            </button>
           </div>
         </div>
 
-        <div className="mt-9 flex items-center justify-between px-2">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">
-            Recent
-          </p>
-          <ChevronDown size={14} className="text-slate-500" />
-        </div>
-        <div className="mt-3 rounded-xl border border-dashed border-white/10 px-3 py-4 text-xs leading-5 text-slate-500">
-          Your conversation will appear here while you’re chatting.
+        <div className="mt-8 flex min-h-0 flex-1 flex-col">
+          <div className="mb-3 flex items-center justify-between px-2">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#8588a5]">
+              Recent conversations
+            </p>
+            {sessionsLoading && (
+              <span className="text-[10px] text-[#a9abc3]" role="status">
+                Loading
+              </span>
+            )}
+          </div>
+          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+            {sessions.map((session) => (
+              <button
+                key={session.sessionId}
+                type="button"
+                disabled={disabled}
+                onClick={() => {
+                  onSelectSession(session.sessionId);
+                  onClose();
+                }}
+                aria-current={activeSessionId === session.sessionId ? "page" : undefined}
+                className={`w-full truncate rounded-lg px-3 py-2.5 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  activeSessionId === session.sessionId
+                    ? "bg-white/10 font-semibold text-white"
+                    : "text-[#b8b9cc] hover:bg-white/[0.06] hover:text-white"
+                }`}
+              >
+                {session.title}
+              </button>
+            ))}
+            {!sessionsLoading && sessions.length === 0 && (
+              <p className="px-3 py-2 text-xs leading-5 text-[#a9abc3]">
+                Conversations you start will appear here.
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="mt-auto">
-          <div className="mb-4 flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.04] p-3">
-            <div className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-indigo-400 to-sky-300 text-xs font-bold text-white">
-              {String(userId).slice(0, 2)}
+          <div className="mb-4 flex items-center gap-3 border-t border-white/10 pt-4">
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-700 text-xs font-bold text-white ring-1 ring-white/10">
+              U
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-white">
-                User {userId}
+                {email}
               </p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                Signed in · Demo account
+              <p className="mt-0.5 text-[10px] text-[#8588a5]">
+                Signed in
               </p>
             </div>
             <button
@@ -296,14 +688,14 @@ function Sidebar({ userId, onNewChat, onLogout, open, onClose }) {
               onClick={onLogout}
               aria-label="Sign out"
               title="Sign out"
-              className="rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-2 text-[#a9abc3] transition hover:bg-white/10 hover:text-white"
             >
               <LogOut size={16} />
             </button>
           </div>
-          <div className="flex items-center gap-2 px-2 text-[11px] text-slate-500">
-            <ShieldCheck size={14} />
-            End-to-end authenticated
+          <div className="flex items-center gap-2 px-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-[#8588a5]">
+            <span className="h-px w-4 bg-accent" />
+            Private account
           </div>
         </div>
       </aside>
@@ -311,63 +703,81 @@ function Sidebar({ userId, onNewChat, onLogout, open, onClose }) {
   );
 }
 
-function WelcomePanel({ onSuggestion }) {
+function WelcomePanel({ onSuggestion, taskCount, onShowTasks }) {
   return (
-    <div className="mx-auto flex w-full max-w-[790px] flex-col items-center px-5 pb-10 pt-10 text-center sm:px-8 sm:pt-14">
-      <div className="relative mb-7">
-        <div className="absolute inset-0 scale-150 rounded-full bg-brand-100/70 blur-2xl" />
-        <div className="relative grid h-[68px] w-[68px] place-items-center rounded-[22px] bg-gradient-to-br from-brand-600 to-[#8794ff] text-white shadow-xl shadow-brand-600/25">
-          <Sparkles size={28} />
-        </div>
-      </div>
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-600">
-        Your planning companion
-      </p>
-      <h1 className="mt-3 text-3xl font-semibold tracking-[-0.045em] text-ink sm:text-[40px]">
-        What’s on your mind?
-      </h1>
-      <p className="mt-3 max-w-lg text-sm leading-6 text-muted sm:text-[15px]">
-        Ask about priorities, deadlines, or blockers. I’ll help you turn the
-        moving pieces into a clear next step.
-      </p>
+    <div className="mx-auto w-full max-w-[1050px] px-6 py-10 md:px-10 md:py-12">
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-16">
+        <section className="min-w-0">
+          <h1 className="max-w-2xl font-display text-[40px] font-medium leading-[1.06] tracking-[-0.035em] text-ink sm:text-[52px]">
+            Let’s get the work
+            <span className="block italic text-brand-600">in order.</span>
+          </h1>
+          <p className="mt-4 max-w-[54ch] text-sm leading-6 text-[#565c75] sm:text-[15px]">
+            {taskCount > 0
+              ? `Your ${taskCount} saved ${taskCount === 1 ? "task is" : "tasks are"} available as context. Ask about priorities, deadlines, or blockers.`
+              : "Add tasks to your workspace and I’ll use them to answer questions about your priorities and deadlines."}
+          </p>
 
-      <div className="mt-9 grid w-full gap-3 sm:grid-cols-3">
-        {suggestions.map((item) => {
-          const Icon = item.icon;
-          const colorClasses = {
-            violet: "bg-violet-50 text-violet-600",
-            blue: "bg-sky-50 text-sky-600",
-            orange: "bg-orange-50 text-orange-600",
-          };
-          return (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => onSuggestion(item.prompt)}
-              className="group rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-brand-100 hover:shadow-soft"
-            >
-              <div
-                className={`mb-4 grid h-9 w-9 place-items-center rounded-xl ${colorClasses[item.tone]}`}
-              >
-                <Icon size={17} />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
-                  {item.label}
-                </span>
-                <ArrowUpRight
-                  size={15}
-                  className="text-slate-300 transition group-hover:text-brand-600"
-                />
-              </div>
-            </button>
-          );
-        })}
-      </div>
+          <div className="mt-9">
+            <h2 className="mb-2 px-3 text-sm font-semibold text-ink">
+              Start with a question
+            </h2>
+            <div className="space-y-1">
+              {suggestions.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => onSuggestion(item.prompt)}
+                    className="group flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-white hover:shadow-sm focus-visible:outline-brand-500"
+                  >
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 transition group-hover:bg-brand-100">
+                      <Icon size={18} strokeWidth={1.8} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-ink">
+                        {item.label}
+                      </span>
+                      <span className="mt-1 block text-xs text-[#6b7087]">
+                        {item.description}
+                      </span>
+                    </span>
+                    <ArrowRight
+                      size={15}
+                      className="shrink-0 text-[#646a82] transition group-hover:translate-x-0.5 group-hover:text-brand-600"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
-      <div className="mt-8 flex items-center gap-2 text-[11px] text-slate-400">
-        <Command size={13} />
-        Your conversations are private to your account
+        <aside className="self-start rounded-2xl border border-[#e1e3ee] bg-white p-5 shadow-panel sm:p-6 lg:mt-8">
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#f0effa] px-3 py-1.5 text-xs font-semibold text-brand-700">
+            <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
+            Workspace status
+          </span>
+          <h2 className="mt-5 text-lg font-semibold leading-6 text-ink">
+            {taskCount > 0
+              ? `${taskCount} saved ${taskCount === 1 ? "task" : "tasks"}`
+              : "Your task list starts here"}
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-[#646a82]">
+            {taskCount > 0
+              ? "The assistant can now use your saved tasks to give more relevant answers."
+              : "Create tasks with priorities and due dates. The assistant will be able to reference them."}
+          </p>
+          <button
+            type="button"
+            onClick={onShowTasks}
+            className="mt-5 inline-flex items-center gap-2 border-t border-[#e8e8f0] pt-4 text-sm font-semibold text-brand-700 transition hover:text-brand-600"
+          >
+            {taskCount > 0 ? "Review my tasks" : "Add your first task"}
+            <ArrowRight size={15} />
+          </button>
+        </aside>
       </div>
     </div>
   );
@@ -380,34 +790,42 @@ function MessageBubble({ message }) {
       className={`flex gap-3 sm:gap-4 ${isUser ? "flex-row-reverse" : ""} animate-rise-in`}
     >
       <div
-        className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${
+        className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md ${
           isUser
-            ? "bg-slate-200 text-slate-600"
-            : "bg-brand-600 text-white shadow-md shadow-brand-600/15"
+            ? "bg-[#e9e9f2] text-[#666b83]"
+            : "bg-brand-600 text-white shadow-sm shadow-brand-900/20"
         }`}
       >
-        {isUser ? <span className="text-[11px] font-bold">You</span> : <Sparkles size={17} />}
+        {isUser ? <span className="text-[10px] font-bold">U</span> : <ListTodo size={16} />}
       </div>
-      <div className={`max-w-[min(82%,640px)] ${isUser ? "text-right" : ""}`}>
+      <div className={`max-w-[min(82%,720px)] ${isUser ? "text-right" : ""}`}>
         <div
-          className={`mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-slate-500 ${
+          className={`mb-1.5 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#646a82] ${
             isUser ? "justify-end" : ""
           }`}
         >
-          {isUser ? "You" : "Taskflow AI"}
-          <span className="font-normal text-slate-400">{message.time}</span>
+          {isUser ? "You" : "Taskflow / Plan note"}
+          <span className="font-normal tracking-normal text-[#646a82]">{message.time}</span>
         </div>
         <div
-          className={`inline-block rounded-2xl px-4 py-3 text-left text-sm leading-6 ${
+          className={`inline-block px-4 py-3 text-left text-sm leading-6 sm:px-5 sm:py-4 ${
             isUser
-              ? "rounded-tr-md bg-brand-600 text-white shadow-md shadow-brand-600/10"
-              : "rounded-tl-md border border-slate-200/80 bg-white text-slate-700 shadow-sm"
+              ? "rounded-2xl rounded-tr-md bg-brand-600 text-white shadow-md shadow-brand-900/15"
+              : "rounded-2xl border border-[#e4e5ef] bg-white text-[#34364d] shadow-soft"
           }`}
         >
-          <p className="whitespace-pre-wrap">{message.content}</p>
+          {isUser ? (
+            <p className="whitespace-pre-wrap">{message.content}</p>
+          ) : (
+            <div className="markdown-content">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {message.content}
+              </ReactMarkdown>
+            </div>
+          )}
           {!isUser && message.citations?.length > 0 && (
-            <div className="mt-4 border-t border-slate-100 pt-3">
-              <p className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+            <div className="mt-4 border-t border-[#e8e8f0] pt-3">
+              <p className="mb-2 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#646a82]">
                 <FileText size={12} />
                 Sources
               </p>
@@ -415,12 +833,12 @@ function MessageBubble({ message }) {
                 {message.citations.map((citation, index) => (
                   <div
                     key={`${citation.source}-${index}`}
-                    className="rounded-lg bg-slate-50 px-3 py-2"
+                    className="rounded-lg border border-brand-100 bg-brand-50 px-3 py-2"
                   >
-                    <p className="text-[11px] font-semibold text-brand-700">
+                    <p className="text-[10px] font-bold text-brand-700">
                       {citation.source}
                     </p>
-                    <p className="mt-0.5 text-xs leading-5 text-slate-500">
+                    <p className="mt-0.5 text-[11px] leading-5 text-[#6b7087]">
                       {citation.snippet}
                     </p>
                   </div>
@@ -429,8 +847,8 @@ function MessageBubble({ message }) {
             </div>
           )}
           {!isUser && Number.isInteger(message.tokensUsed) && (
-            <p className="mt-3 text-[10px] text-slate-400">
-              {message.tokensUsed} tokens
+            <p className="mt-3 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#646a82]">
+              {message.tokensUsed} tokens used
             </p>
           )}
         </div>
@@ -440,13 +858,27 @@ function MessageBubble({ message }) {
 }
 
 function ChatPanel({
-  token,
-  sessionId,
-  setSessionId,
   onLogout,
-  userId,
+  onTasksChanged,
+  onSelectSession,
+  onNewChat,
+  onSessionCreated,
+  onSetView,
+  historyError,
+  tasksError,
 }) {
-  const [messages, setMessages] = useState([]);
+  const { state, dispatch } = useAppState();
+  const {
+    auth,
+    sessions,
+    sessionsLoaded,
+    activeSessionId,
+    activeView,
+    messages,
+    messagesLoading,
+    tasks,
+  } = state;
+  const sessionId = activeSessionId;
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -473,9 +905,10 @@ function ChatPanel({
   }, []);
 
   function newChat() {
-    if (busy) return;
-    setMessages([]);
-    setSessionId("");
+    if (busy || messagesLoading) return;
+    onNewChat();
+    onSetView("assistant");
+    dispatch({ type: "NEW_CHAT", userId: auth.userId });
     setQuery("");
     setError("");
     setMenuOpen(false);
@@ -484,7 +917,7 @@ function ChatPanel({
 
   async function sendMessage(value = query) {
     const trimmed = value.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed || busy || messagesLoading) return;
 
     const userMessage = {
       id: `${Date.now()}-user`,
@@ -492,7 +925,7 @@ function ChatPanel({
       content: trimmed,
       time: formatTime(new Date()),
     };
-    setMessages((current) => [...current, userMessage]);
+    dispatch({ type: "MESSAGE_ADDED", userId: auth.userId, message: userMessage });
     setQuery("");
     setError("");
     setBusy(true);
@@ -501,7 +934,7 @@ function ChatPanel({
       const response = await fetch(`${API_BASE_URL}/api/ai/chat`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${auth.token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
@@ -511,14 +944,18 @@ function ChatPanel({
       });
 
       if (!response.ok) {
-        throw new Error(await readError(response));
+        const requestError = new Error(await readError(response));
+        requestError.status = response.status;
+        throw requestError;
       }
 
       const data = await response.json();
-      setSessionId(data.sessionId);
-      setMessages((current) => [
-        ...current,
-        {
+      onSessionCreated(data.sessionId);
+      dispatch({
+        type: "CHAT_SUCCEEDED",
+        userId: auth.userId,
+        sessionId: data.sessionId,
+        message: {
           id: `${Date.now()}-assistant`,
           role: "assistant",
           content: data.answer,
@@ -526,8 +963,13 @@ function ChatPanel({
           tokensUsed: data.tokensUsed,
           time: formatTime(new Date()),
         },
-      ]);
+      });
+      if (data.tasksChanged) onTasksChanged();
     } catch (requestError) {
+      if (requestError.status === 401) {
+        onLogout();
+        return;
+      }
       setError(
         requestError.message ||
           "Could not reach the assistant. Check that the backend and GenAI service are running.",
@@ -546,72 +988,93 @@ function ChatPanel({
   }
 
   return (
-    <div className="flex min-h-screen min-w-0 flex-1 overflow-hidden">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 overflow-hidden">
       <Sidebar
-        userId={userId}
+        email={auth.email}
+        activeView={activeView}
+        tasksCount={tasks.length}
+        onShowTasks={() => onSetView("tasks")}
+        onShowAssistant={() => onSetView("assistant")}
+        sessions={state.sessions}
+        activeSessionId={sessionId}
+        sessionsLoading={!sessionsLoaded}
+        onSelectSession={onSelectSession}
         onNewChat={newChat}
         onLogout={onLogout}
+        disabled={busy || messagesLoading}
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
       />
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur sm:px-7">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex h-[72px] shrink-0 items-center justify-between border-b border-[#e5e6ef] bg-white px-4 sm:px-7">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
+            className="rounded-lg p-2 text-[#646a82] hover:bg-brand-50 lg:hidden"
             aria-label="Open navigation"
           >
             <Menu size={19} />
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold text-ink">AI assistant</h1>
+              <h1 className="font-sans text-base font-semibold tracking-tight text-ink sm:text-lg">
+                {activeView === "tasks" ? "My tasks" : "Task planner"}
+              </h1>
               {sessionId && (
-                <span className="hidden rounded-md bg-slate-100 px-2 py-1 font-mono text-[10px] text-slate-500 sm:inline">
+                <span className="hidden rounded-md bg-brand-50 px-2 py-1 font-mono text-[9px] text-brand-700 sm:inline">
                   {sessionId.slice(0, 8)}
                 </span>
               )}
             </div>
-            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              Connected to your workspace
+            <p className="mt-1 hidden text-[9px] font-bold uppercase tracking-[0.16em] text-[#646a82] sm:block">
+              {activeView === "tasks" ? "Your personal task list" : "Saved conversations"}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-4">
-          <div className="hidden items-center gap-1.5 rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 sm:flex">
-            <ShieldCheck size={13} />
-            Secure session
+          <div className="hidden items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.12em] text-brand-700 sm:flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-aqua" />
+            {tasks.length} {tasks.length === 1 ? "saved task" : "saved tasks"}
           </div>
           <button
             type="button"
             onClick={onLogout}
-            className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            className="flex items-center gap-2 border-l border-[#e5e6ef] pl-3 text-xs font-semibold text-[#646a82] transition hover:text-ink sm:pl-4"
           >
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-50 text-[10px] font-bold text-brand-700">
-              {String(userId).slice(0, 2)}
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand-100 text-[10px] font-bold text-brand-700">
+              U
             </span>
-            <span className="hidden sm:inline">User {userId}</span>
+            <span className="hidden sm:inline">{auth.email}</span>
             <LogOut size={15} />
           </button>
         </div>
         </header>
 
         <div
-          className="dot-grid relative flex min-h-0 flex-1 flex-col"
-          style={{ backgroundColor: "#f7f8fc" }}
+          className="planner-canvas relative flex min-h-0 flex-1 flex-col"
         >
+        {activeView === "tasks" ? (
+          <TaskBoard onUnauthorized={onLogout} tasksError={tasksError} />
+        ) : (
+          <>
         <div
           ref={listRef}
           className="chat-scroll min-h-0 flex-1 overflow-y-auto"
           aria-live="polite"
           aria-relevant="additions text"
         >
-          {messages.length === 0 ? (
-            <WelcomePanel onSuggestion={(prompt) => sendMessage(prompt)} />
+          {messagesLoading ? (
+            <div className="mx-auto max-w-[800px] px-5 py-10 text-sm text-[#646a82]" role="status">
+              Loading conversation…
+            </div>
+          ) : messages.length === 0 ? (
+            <WelcomePanel
+              taskCount={tasks.length}
+              onShowTasks={() => onSetView("tasks")}
+              onSuggestion={(prompt) => sendMessage(prompt)}
+            />
           ) : (
             <div className="mx-auto flex w-full max-w-[800px] flex-col gap-7 px-5 py-8 sm:px-8 sm:py-10">
               {messages.map((message) => (
@@ -619,14 +1082,14 @@ function ChatPanel({
               ))}
               {busy && (
                 <div className="flex items-start gap-3 sm:gap-4 animate-rise-in">
-                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white">
-                    <Sparkles size={17} />
+                  <div                   className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-brand-900/20">
+                    <ListTodo size={16} />
                   </div>
                   <div>
-                    <p className="mb-2 text-[11px] font-semibold text-slate-500">
-                      Taskflow AI is thinking
+                    <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#646a82]">
+                      Preparing a response
                     </p>
-                    <div className="flex h-11 items-center gap-1.5 rounded-2xl rounded-tl-md border border-slate-200/80 bg-white px-4 shadow-sm">
+                    <div className="flex h-10 items-center gap-1.5 rounded-xl border border-[#e4e5ef] bg-white px-4 shadow-sm">
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.2s]" />
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.1s]" />
                       <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500" />
@@ -640,6 +1103,14 @@ function ChatPanel({
                   className="ml-12 max-w-[640px] rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-700"
                 >
                   {error}
+                </div>
+              )}
+              {historyError && (
+                <div
+                  role="alert"
+                  className="ml-12 max-w-[640px] rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm leading-5 text-rose-700"
+                >
+                  {historyError}
                 </div>
               )}
               <div ref={bottomRef} />
@@ -656,14 +1127,14 @@ function ChatPanel({
                 block: "end",
               })
             }
-            className="absolute bottom-28 left-1/2 z-10 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-soft hover:text-brand-600"
+            className="absolute bottom-28 left-1/2 z-10 grid h-9 w-9 -translate-x-1/2 place-items-center rounded-full border border-[#e1e3ee] bg-white text-[#646a82] shadow-soft hover:text-brand-600"
             aria-label="Scroll to latest message"
           >
             <ArrowDown size={16} />
           </button>
         )}
 
-        <div className="shrink-0 border-t border-slate-200/70 bg-white/80 px-4 pb-4 pt-4 backdrop-blur sm:px-7 sm:pb-5">
+        <div className="shrink-0 border-t border-[#e5e6ef] bg-white px-4 pb-4 pt-4 sm:px-7 sm:pb-5">
           <div className="mx-auto max-w-[800px]">
             {error && messages.length === 0 && (
               <div
@@ -673,12 +1144,20 @@ function ChatPanel({
                 {error}
               </div>
             )}
+            {historyError && messages.length === 0 && (
+              <div
+                role="alert"
+                className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+              >
+                {historyError}
+              </div>
+            )}
             <form
               onSubmit={(event) => {
                 event.preventDefault();
                 sendMessage();
               }}
-              className="rounded-2xl border border-slate-200 bg-white p-2 shadow-panel transition focus-within:border-brand-300 focus-within:ring-4 focus-within:ring-brand-500/[0.06]"
+              className="rounded-2xl border border-[#e1e3ee] bg-[#fcfcff] p-2 shadow-sm transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10"
             >
               <textarea
                 ref={textareaRef}
@@ -687,33 +1166,33 @@ function ChatPanel({
                 onKeyDown={onComposerKeyDown}
                 rows={1}
                 maxLength={10000}
-                disabled={busy}
-                placeholder="Ask about your tasks, deadlines, or blockers..."
+                disabled={busy || messagesLoading}
+                placeholder="Ask a planning question..."
                 aria-label="Message the AI assistant"
-                className="max-h-36 min-h-[48px] w-full resize-y bg-transparent px-3 py-3 text-sm leading-6 text-ink placeholder:text-slate-400 focus:outline-none disabled:opacity-60"
+                className="max-h-36 min-h-[48px] w-full resize-y bg-transparent px-3 py-3 text-sm leading-6 text-ink placeholder:text-[#646a82] focus:outline-none disabled:opacity-60"
               />
               <div className="flex items-center justify-between px-2 pb-1">
-                <p className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.1em] text-[#646a82]">
                   <span className="hidden sm:inline">Shift + Enter for a new line</span>
-                  <span className="sm:hidden">AI responses may be imperfect</span>
-                  <span className="hidden h-1 w-1 rounded-full bg-slate-300 sm:inline" />
-                  <span className="hidden sm:inline">AI can make mistakes</span>
+                  <span className="sm:hidden">Saved tasks: {tasks.length}</span>
                 </p>
                 <button
                   type="submit"
-                  disabled={!query.trim() || busy}
-                  className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white shadow-md shadow-brand-600/15 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none"
+                  disabled={!query.trim() || busy || messagesLoading}
+                  className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-sm shadow-brand-900/20 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-[#e8e9f1] disabled:text-[#a7aabd] disabled:shadow-none"
                   aria-label="Send message"
                 >
                   <Send size={16} />
                 </button>
               </div>
             </form>
-            <p className="mt-2.5 text-center text-[10px] text-slate-400">
-              Your request is sent securely to the task assistant.
+            <p className="mt-2.5 text-center text-[9px] uppercase tracking-[0.1em] text-[#646a82]">
+              Ask questions or tell me to create, update, complete, or delete a task.
             </p>
           </div>
         </div>
+          </>
+        )}
         </div>
       </div>
     </div>
@@ -721,55 +1200,296 @@ function ChatPanel({
 }
 
 export default function App() {
-  const [auth, setAuth] = useState(null);
+  const { state, dispatch } = useAppState();
+  const { auth, authStatus } = state;
+  const sessionListRequestId = useRef(0);
+  const historyRequestId = useRef(0);
+  const taskListRequestId = useRef(0);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
-  const [sessionId, setSessionId] = useState("");
+  const [historyError, setHistoryError] = useState("");
+  const [tasksError, setTasksError] = useState("");
 
-  async function login(userId) {
+  const updateSessionUrl = useCallback((sessionId, replace = false) => {
+    const url = new URL(window.location.href);
+    const currentSessionId = url.searchParams.get("session") || "";
+    const nextSessionId = sessionId || "";
+    if (currentSessionId === nextSessionId) return;
+
+    if (nextSessionId) {
+      url.searchParams.set("session", nextSessionId);
+    } else {
+      url.searchParams.delete("session");
+    }
+
+    const method = replace ? "replaceState" : "pushState";
+    window.history[method](
+      { sessionId: nextSessionId || null },
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }, []);
+
+  const updateViewUrl = useCallback((view, replace = false) => {
+    const url = new URL(window.location.href);
+    const currentView = url.searchParams.get("view") === "tasks" ? "tasks" : "assistant";
+    if (currentView === view) {
+      dispatch({ type: "VIEW_CHANGED", view });
+      return;
+    }
+    if (view === "tasks") {
+      url.searchParams.set("view", "tasks");
+    } else {
+      url.searchParams.delete("view");
+    }
+    const method = replace ? "replaceState" : "pushState";
+    window.history[method](
+      { ...window.history.state, view },
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+    dispatch({ type: "VIEW_CHANGED", view });
+  }, [dispatch]);
+
+  const logout = useCallback(() => {
+    sessionListRequestId.current += 1;
+    historyRequestId.current += 1;
+    taskListRequestId.current += 1;
+    updateSessionUrl("", true);
+    updateViewUrl("assistant", true);
+    dispatch({ type: "SIGNED_OUT" });
+    setAuthError("");
+    setHistoryError("");
+    setTasksError("");
+  }, [dispatch, updateSessionUrl, updateViewUrl]);
+
+  useEffect(() => {
+    if (authStatus !== "checking" || !auth?.token) return;
+
+    let active = true;
+    apiRequest("/api/auth/me", auth.token)
+      .then((profile) => {
+        if (active) dispatch({ type: "AUTH_VALIDATED", profile });
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        if (requestError.status === 401) {
+          logout();
+          setAuthError("Your saved sign-in has expired. Please sign in again.");
+          return;
+        }
+        dispatch({ type: "AUTH_RESTORE_FAILED" });
+        setAuthError("Could not verify your saved sign-in. Check the backend and try signing in again.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [auth?.token, authStatus, dispatch, logout]);
+
+  const refreshSessions = useCallback(async () => {
+    if (!auth?.token) return;
+    const requestId = ++sessionListRequestId.current;
+    const userId = auth.userId;
+    dispatch({ type: "SESSIONS_LOADING", userId });
+    try {
+      const sessions = await apiRequest("/api/ai/sessions", auth.token);
+      if (requestId !== sessionListRequestId.current) return;
+      dispatch({ type: "SESSIONS_LOADED", userId, sessions });
+      setHistoryError("");
+    } catch (requestError) {
+      if (requestId !== sessionListRequestId.current) return;
+      if (requestError.status === 401) {
+        logout();
+        return;
+      }
+      dispatch({ type: "SESSIONS_LOADED", userId, sessions: [] });
+      setHistoryError(requestError.message || "Could not load saved conversations.");
+    }
+  }, [auth?.token, dispatch, logout]);
+
+  const refreshTasks = useCallback(async () => {
+    if (!auth?.token) return;
+    const requestId = ++taskListRequestId.current;
+    const userId = auth.userId;
+    dispatch({ type: "TASKS_LOADING", userId });
+    try {
+      const tasks = await apiRequest("/api/tasks", auth.token);
+      if (requestId !== taskListRequestId.current) return;
+      dispatch({ type: "TASKS_LOADED", userId, tasks });
+      setTasksError("");
+    } catch (requestError) {
+      if (requestId !== taskListRequestId.current) return;
+      if (requestError.status === 401) {
+        logout();
+        return;
+      }
+      dispatch({ type: "TASKS_LOADED", userId, tasks: [] });
+      setTasksError(requestError.message || "Could not load your tasks.");
+    }
+  }, [auth?.token, dispatch, logout]);
+
+  const openSession = useCallback(async (sessionId) => {
+    if (!auth?.token) return;
+    updateSessionUrl(sessionId);
+    const requestId = ++historyRequestId.current;
+    const userId = auth.userId;
+    dispatch({ type: "SESSION_LOADING", userId, sessionId });
+    setHistoryError("");
+    try {
+      const history = await apiRequest(
+        `/api/ai/sessions/${encodeURIComponent(sessionId)}`,
+        auth.token,
+      );
+      if (requestId !== historyRequestId.current) return;
+      dispatch({
+        type: "MESSAGES_LOADED",
+        userId,
+        sessionId,
+        messages: history.messages.map((message) => ({
+          id: message.id,
+          role: message.role === "USER" ? "user" : "assistant",
+          content: message.content,
+          citations: message.citations || [],
+          tokensUsed: message.tokensUsed,
+          time: formatTime(new Date(message.createdAt)),
+        })),
+      });
+    } catch (requestError) {
+      if (requestId !== historyRequestId.current) return;
+      if (requestError.status === 401) {
+        logout();
+        return;
+      }
+      if (requestError.status === 404) {
+        updateSessionUrl("", true);
+        dispatch({ type: "NEW_CHAT", userId });
+      }
+      dispatch({ type: "MESSAGES_LOADED", userId, sessionId, messages: [] });
+      setHistoryError(requestError.message || "Could not load this conversation.");
+    }
+  }, [auth?.token, dispatch, logout, updateSessionUrl]);
+
+  const selectSession = useCallback((sessionId) => {
+    updateViewUrl("assistant");
+    openSession(sessionId);
+  }, [openSession, updateViewUrl]);
+
+  useEffect(() => {
+    if (authStatus !== "authenticated" || !auth?.userId) return undefined;
+
+    function restoreBrowserHistory() {
+      const params = new URLSearchParams(window.location.search);
+      const view = params.get("view") === "tasks" ? "tasks" : "assistant";
+      dispatch({ type: "VIEW_CHANGED", view });
+      const sessionId = params.get("session");
+      if (sessionId) {
+        openSession(sessionId);
+      } else {
+        historyRequestId.current += 1;
+        dispatch({ type: "NEW_CHAT", userId: auth.userId });
+        setHistoryError("");
+      }
+    }
+
+    window.addEventListener("popstate", restoreBrowserHistory);
+    return () => window.removeEventListener("popstate", restoreBrowserHistory);
+  }, [auth?.userId, authStatus, dispatch, openSession]);
+
+  useEffect(() => {
+    if (authStatus === "authenticated") {
+      refreshSessions();
+    }
+  }, [authStatus, refreshSessions, state.sessionsRefreshVersion]);
+
+  useEffect(() => {
+    if (authStatus === "authenticated") {
+      refreshTasks();
+    }
+  }, [authStatus, refreshTasks, state.tasksRefreshVersion]);
+
+  useEffect(() => {
+    if (
+      !state.sessionsLoaded ||
+      state.messagesLoading ||
+      !state.activeSessionId ||
+      state.loadedSessionId === state.activeSessionId
+    ) {
+      return;
+    }
+    openSession(state.activeSessionId);
+  }, [
+    openSession,
+    state.activeSessionId,
+    state.messagesLoading,
+    state.loadedSessionId,
+    state.sessionsLoaded,
+  ]);
+
+  const cancelHistoryRequest = useCallback(() => {
+    historyRequestId.current += 1;
+    setHistoryError("");
+    updateSessionUrl("");
+  }, [updateSessionUrl]);
+
+  const setSessionInUrl = useCallback((sessionId) => {
+    updateSessionUrl(sessionId);
+  }, [updateSessionUrl]);
+
+  async function login(credentials, mode) {
     setAuthBusy(true);
     setAuthError("");
     try {
-      const response = await fetch(`${API_BASE_URL}/api/auth/token`, {
+      const data = await apiRequest(`/api/auth/${mode}`, null, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: Number(userId) }),
+        body: JSON.stringify({ ...credentials, email: credentials.email.trim() }),
       });
-      if (!response.ok) {
-        throw new Error(await readError(response));
-      }
-      const data = await response.json();
-      setAuth({ token: data.accessToken, userId: String(userId) });
-      setSessionId("");
+      sessionListRequestId.current += 1;
+      historyRequestId.current += 1;
+      taskListRequestId.current += 1;
+      dispatch({
+        type: "AUTHENTICATED",
+        auth: {
+          token: data.accessToken,
+          userId: data.userId,
+          email: data.email,
+        },
+      });
     } catch (requestError) {
       setAuthError(
         requestError.message ||
-          "Could not sign in. Make sure the backend is running and mock login is enabled.",
+          "Could not sign in. Check your details and try again.",
       );
     } finally {
       setAuthBusy(false);
     }
   }
 
-  function logout() {
-    setAuth(null);
-    setSessionId("");
-    setAuthError("");
+  if (authStatus === "checking") {
+    return (
+      <main className="grid min-h-screen place-items-center bg-paper px-6">
+        <p className="text-sm font-medium text-[#646a82]" role="status">
+          Restoring your secure session…
+        </p>
+      </main>
+    );
   }
 
-  if (!auth) {
+  if (authStatus !== "authenticated" || !auth) {
     return <LoginScreen onLogin={login} busy={authBusy} error={authError} />;
   }
 
   return (
-    <div className="flex min-h-screen bg-[#f7f8fc]">
+    <div className="flex h-dvh overflow-hidden bg-paper">
       <ChatPanel
         key={auth.userId}
-        token={auth.token}
-        userId={auth.userId}
-        sessionId={sessionId}
-        setSessionId={setSessionId}
         onLogout={logout}
+        onTasksChanged={refreshTasks}
+        onSelectSession={selectSession}
+        onNewChat={cancelHistoryRequest}
+        onSessionCreated={setSessionInUrl}
+        onSetView={updateViewUrl}
+        historyError={historyError}
+        tasksError={tasksError}
       />
     </div>
   );

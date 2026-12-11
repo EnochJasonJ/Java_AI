@@ -63,6 +63,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         try {
+            if (!"account".equals(claims.get("authType", String.class))) {
+                throw new IllegalArgumentException("Token is not an account credential.");
+            }
             Long userId = extractUserId(claims);
             List<SimpleGrantedAuthority> authorities = extractRoles(claims);
             var authentication = new UsernamePasswordAuthenticationToken(userId, null, authorities);

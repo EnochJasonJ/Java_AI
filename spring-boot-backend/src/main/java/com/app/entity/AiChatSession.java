@@ -50,6 +50,10 @@ public class AiChatSession {
         return title;
     }
 
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
     public void touch() {
         this.updatedAt = Instant.now();
     }

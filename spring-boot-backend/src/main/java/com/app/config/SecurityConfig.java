@@ -36,7 +36,12 @@ public class SecurityConfig {
                             "path", request.getRequestURI()));
                 }))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/api/auth/token", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers(
+                                "/api/auth/register",
+                                "/api/auth/login",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**")
+                        .permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)

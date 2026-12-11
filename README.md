@@ -20,6 +20,28 @@ docker compose up -d mysql
 
 The Compose service creates `secure_genai` and its tables from `mysql/schema.sql`. The default local database credentials are `app` / `app-password-change-me`. These values are for local development only.
 
+For an existing database created before account authentication, apply the one-time migration after taking a backup:
+
+```bash
+docker compose exec -T mysql mysql -uapp -papp-password-change-me < mysql/migrations/001_create_user_accounts.sql
+```
+
+The migration reserves old mock-user IDs as disabled legacy accounts so newly registered accounts cannot inherit access to those old sessions. Those legacy sessions remain inaccessible.
+
+For an existing database that already has the account migration, add task storage:
+
+```bash
+docker compose exec -T mysql mysql -uapp -papp-password-change-me < mysql/migrations/002_create_tasks.sql
+```
+
+If MySQL is installed directly on your system, run the migration from the repository root with your local MySQL account:
+
+```bash
+mysql -h 127.0.0.1 -P 3306 -u root -p secure_genai < mysql/migrations/002_create_tasks.sql
+```
+
+Replace `root` with the database username configured for Spring Boot (the default is `app`). The `-p` option prompts for that account's password.
+
 ## Start FastAPI
 
 In another terminal:
@@ -30,13 +52,13 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp -n .env.example .env
-# Edit .env and set GENAI_INTERNAL_SECRET and, optionally, GEMINI_API_KEY.
+# Edit .env and set GENAI_INTERNAL_SECRET and GEMINI_API_KEY.
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Swagger docs are available at [http://localhost:8000/docs](http://localhost:8000/docs). The service intentionally fails closed if `GENAI_INTERNAL_SECRET` is unset. `GEMINI_API_KEY` is optional: if empty, the service uses its deterministic mock answers; if set, it calls Gemini. Get a key from [Google AI Studio](https://aistudio.google.com/apikey). Restart FastAPI after editing `.env`.
+Swagger docs are available at [http://localhost:8000/docs](http://localhost:8000/docs). The service fails closed if `GENAI_INTERNAL_SECRET` is unset and returns `503 Service Unavailable` if `GEMINI_API_KEY` is unset. There are no mock answers or sample task records. Get a Gemini key from [Google AI Studio](https://aistudio.google.com/apikey), then restart FastAPI after editing `.env`.
 
-When Gemini mode is enabled, the user's query and the synthetic sample-task records are sent to Google; internal user and session IDs are not sent. Gemini calls use `store=false`. The sample tasks are not real workspace data. Replace `sample_tasks.py` with a query to your actual task repository before using this as a real task assistant.
+When Gemini is configured, the user's query and up to 30 of that authenticated account's saved tasks are sent to Google; internal user and session IDs are not sent. Gemini calls use `store=false`. Do not store sensitive secrets in task descriptions. The assistant cites saved task IDs for task-grounded answers.
 
 ## Start Spring Boot
 
@@ -45,18 +67,21 @@ In another terminal, from the repository root:
 ```bash
 export GENAI_INTERNAL_SECRET='dev-internal-secret-change-me'
 export JWT_SECRET='replace-this-with-a-random-secret-at-least-32-bytes-long'
-export MOCK_LOGIN_ENABLED=true
 cd spring-boot-backend
 mvn spring-boot:run
 ```
 
 The backend uses `http://localhost:8000` by default, with 5-second connect and 45-second read timeouts. Configure `GENAI_SERVICE_URL`, `GENAI_INTERNAL_SECRET`, `JWT_SECRET`, `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` through the environment for other deployments.
 
-The `/api/auth/token` endpoint is a **development-only mock-login helper** that mints a signed JWT for any positive numeric user ID. It is disabled by default; enable it locally with `MOCK_LOGIN_ENABLED=true`. Keep it disabled in deployed environments and replace it with the application's real authentication flow. Never use the committed development secrets in production.
+Accounts and tasks are stored in MySQL with per-user ownership; passwords use BCrypt hashes. Registration requires a valid email address and a password of at least 12 characters. Login returns a signed JWT; `GET /api/auth/me` validates the saved JWT and returns the account profile. Password reset and email verification are not implemented. Never use the committed development secrets in production.
+
+The authenticated task API supports `GET /api/tasks`, `POST /api/tasks`, `PUT /api/tasks/{id}`, and `DELETE /api/tasks/{id}`. Task fields are `title`, optional `description`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `priority` (`LOW`, `MEDIUM`, `HIGH`), and optional ISO `dueDate`.
+
+In chat, explicitly ask the assistant to create, update, complete, or delete a task. It applies changes only to the signed-in account; updates and deletions require an unambiguous saved-task match. If it cannot identify the task, use **My tasks** or include the task's exact title.
 
 ## Start the React frontend
 
-The JavaScript-only React + Tailwind frontend proxies `/api` requests to Spring Boot in development, so it works without extra CORS configuration.
+The JavaScript-only React + Tailwind frontend proxies `/api` requests to Spring Boot in development, so it works without extra CORS configuration. Assistant replies support GitHub-flavored Markdown (lists, tables, links, and code); raw HTML is not enabled.
 
 ```bash
 cd frontend
@@ -64,31 +89,70 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173), sign in with a numeric development user ID such as `1001`, and start chatting. Ensure Spring Boot is running and `MOCK_LOGIN_ENABLED=true`. For a separately hosted backend, set `VITE_API_BASE_URL` before starting/building the frontend. The frontend keeps the JWT in memory only; refresh the page to sign in again.
+Open [http://localhost:5173](http://localhost:5173), create an account or sign in, add tasks in **My tasks**, and ask the assistant about them. Tasks belong to the signed-in account. The frontend stores the access JWT and selected conversation/page in browser `localStorage` and the URL, so reloads, direct links, and browser back/forward restore the prior view. The backend validates the JWT on startup and rejects expired or invalid tokens. Access tokens expire after one hour by default (configurable with `JWT_EXPIRATION_SECONDS`), after which the user must sign in again. Since browser storage is readable by JavaScript, protect the frontend against XSS and prefer an HttpOnly-cookie refresh flow for a production deployment. For a separately hosted backend, set `VITE_API_BASE_URL` before starting/building the frontend.
 
 ## Obtain a test token
 
-With the Spring service running:
+Register a test account (the same email can only be registered once):
 
 ```bash
-TOKEN=$(curl -sS http://localhost:8080/api/auth/token \
+curl -sS http://localhost:8080/api/auth/register \
   -H 'Content-Type: application/json' \
-  -d '{"userId":1001}' | jq -r '.accessToken')
+  -d '{"email":"planner@example.test","password":"local-development-password"}'
+```
+
+For subsequent requests, log in:
+
+```bash
+TOKEN=$(curl -sS http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"planner@example.test","password":"local-development-password"}' | jq -r '.accessToken')
 echo "$TOKEN"
 ```
 
+`POST /api/auth/register` and `POST /api/auth/login` return the same response shape. Duplicate email returns `409`; invalid credentials return a generic `401`.
+
 ## Verification scenarios
 
-### 1. Valid chat request, citations, and persistence
+### Create tasks and ask grounded questions
+
+Create a real task using the authenticated API:
+
+```bash
+curl -i http://localhost:8080/api/tasks \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Prepare project kickoff","description":"Draft the agenda and confirm attendees","status":"TODO","priority":"HIGH","dueDate":"2026-12-18"}'
+```
+
+List your saved tasks:
+
+```bash
+curl -sS http://localhost:8080/api/tasks \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Then ask about the task list:
 
 ```bash
 curl -i http://localhost:8080/api/ai/chat \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"query":"What should I prioritize this week?"}'
+  -d '{"query":"What tasks do I have, and what should I prioritize?"}'
 ```
 
-Expected: `200 OK`, a generated `sessionId`, an answer, citations, and `tokensUsed`. The session and both USER/ASSISTANT messages are stored in MySQL. To inspect them:
+The reply includes citations with `task/<id>` sources for records from your account. The frontend offers the same task operations under **My tasks**.
+
+### Chat persistence
+
+```bash
+curl -i http://localhost:8080/api/ai/chat \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"Help me plan a focused week. Ask what commitments and constraints you need to know."}'
+```
+
+With `GEMINI_API_KEY` configured, expect `200 OK`, a generated `sessionId`, an answer, task citations when saved tasks are relevant, `tokensUsed`, and `tasksChanged` (`true` when the assistant successfully mutates a task). Without the key, the service returns `503` instead of a fabricated answer. The session and messages are stored in MySQL when the request succeeds. To inspect them:
 
 ```bash
 docker compose exec mysql mysql -uapp -papp-password-change-me secure_genai \
@@ -135,12 +199,13 @@ Expected: `403 Forbidden` for both.
 
 ### 4. The 11th request in a minute is rate-limited
 
-Use a fresh user ID so earlier verification calls do not consume this user's quota. Each request below starts a new session. The first ten should return `200`; the 11th should return `429 Too Many Requests`.
+Use a fresh account so earlier verification calls do not consume its quota, and configure `GEMINI_API_KEY` so requests can complete successfully. Each request below starts a new session. The first ten should return `200`; the 11th should return `429 Too Many Requests`.
 
 ```bash
-RATE_TOKEN=$(curl -sS http://localhost:8080/api/auth/token \
+RATE_EMAIL="rate-$(date +%s)@example.test"
+RATE_TOKEN=$(curl -sS http://localhost:8080/api/auth/register \
   -H 'Content-Type: application/json' \
-  -d '{"userId":1104}' | jq -r '.accessToken')
+  -d "{\"email\":\"$RATE_EMAIL\",\"password\":\"local-development-password\"}" | jq -r '.accessToken')
 for i in $(seq 1 11); do
   status=$(curl -sS -o /tmp/genai-rate-limit-response.json -w '%{http_code}' \
     http://localhost:8080/api/ai/chat \
@@ -154,33 +219,49 @@ cat /tmp/genai-rate-limit-response.json
 
 The limiter is process-local; use a shared store such as Redis if deploying multiple backend instances.
 
-### 5. A user cannot query another user's session
+### 5. Authentication and chat history survive refresh
 
-Create a separate user's token and a session as user 1001:
+Sign in through the frontend, create a conversation, then reload the page. The signed-in account and active conversation are restored. To list and reload history through the API:
 
 ```bash
-TOKEN_1001="$TOKEN"
-TOKEN_1002=$(curl -sS http://localhost:8080/api/auth/token \
-  -H 'Content-Type: application/json' \
-  -d '{"userId":1002}' | jq -r '.accessToken')
+curl -sS http://localhost:8080/api/ai/sessions \
+  -H "Authorization: Bearer $TOKEN"
 
 SESSION_ID=$(curl -sS http://localhost:8080/api/ai/chat \
-  -H "Authorization: Bearer $TOKEN_1001" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"Create a private session"}' | jq -r '.sessionId')
+
+curl -sS "http://localhost:8080/api/ai/sessions/$SESSION_ID" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+The frontend's Recent conversations list is loaded from MySQL, and selecting a row retrieves its persisted messages. The selected page and conversation are restored after refresh.
+
+### 6. Users cannot query another user's session
+
+Register a second account:
+
+```bash
+TOKEN_2=$(curl -sS http://localhost:8080/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"planner-two@example.test","password":"another-local-password"}' | jq -r '.accessToken')
+
+SESSION_ID=$(curl -sS http://localhost:8080/api/ai/chat \
+  -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"query":"Create a private session"}' | jq -r '.sessionId')
 ```
 
-Then try accessing user 1001's session as user 1002:
+Then try accessing the first account's session as the second:
 
 ```bash
-curl -i http://localhost:8080/api/ai/chat \
-  -H "Authorization: Bearer $TOKEN_1002" \
-  -H 'Content-Type: application/json' \
-  -d "{\"sessionId\":\"$SESSION_ID\",\"query\":\"Read this session\"}"
+curl -i "http://localhost:8080/api/ai/sessions/$SESSION_ID" \
+  -H "Authorization: Bearer $TOKEN_2"
 ```
 
 Expected: `404 Not Found`; the ownership check does not reveal whether another user's session exists.
 
 ## Swagger UI
 
-Open [http://localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html). Use `POST /api/auth/token` to mint a development token. Click **Authorize** and enter `Bearer <accessToken>`, then execute `POST /api/ai/chat`. OpenAPI JSON is at `/v3/api-docs`.
+Open [http://localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html). Create an account with `POST /api/auth/register` or sign in with `POST /api/auth/login`. Click **Authorize** and enter `Bearer <accessToken>`, then use `POST /api/ai/chat` or the `/api/ai/sessions` history endpoints. OpenAPI JSON is at `/v3/api-docs`.

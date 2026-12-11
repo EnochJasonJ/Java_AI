@@ -29,14 +29,15 @@ public class JwtService {
                 .subject(userId.toString())
                 .claim("userId", userId)
                 .claim("roles", List.of("USER"))
+                .claim("authType", "account")
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusSeconds(expirationSeconds)))
                 .signWith(signingKey)
                 .compact();
     }
 
-    public AuthResponse createAuthResponse(Long userId) {
-        return new AuthResponse(issueToken(userId), "Bearer", expirationSeconds);
+    public AuthResponse createAuthResponse(Long userId, String email) {
+        return new AuthResponse(issueToken(userId), "Bearer", expirationSeconds, userId, email);
     }
 
     public SecretKey signingKey() {

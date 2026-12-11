@@ -1,9 +1,14 @@
 package com.app.exception;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.SocketTimeoutException;
 import java.time.Instant;
-import java.util.Map;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private final ObjectMapper objectMapper;
+
+    public GlobalExceptionHandler(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorPayload> handleResponseStatus(
             ResponseStatusException exception, HttpServletRequest request) {
@@ -37,10 +48,41 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RestClientResponseException.class)
     public ResponseEntity<ErrorPayload> handleGenAiHttpError(
             RestClientResponseException exception, HttpServletRequest request) {
+        String message = exception.getStatusCode().value() == 422
+                ? validationErrorMessage(exception)
+                : "GenAI service returned HTTP " + exception.getStatusCode().value() + ".";
         return error(
                 HttpStatus.BAD_GATEWAY,
-                "GenAI service returned HTTP " + exception.getStatusCode().value() + ".",
+                message,
                 request);
+    }
+
+    private String validationErrorMessage(RestClientResponseException exception) {
+        try {
+            JsonNode detail = objectMapper.readTree(exception.getResponseBodyAsString()).path("detail");
+            if (detail.isArray()) {
+                List<String> failures = StreamSupport.stream(detail.spliterator(), false)
+                        .limit(3)
+                        .map(this::formatValidationError)
+                        .filter(message -> !message.isBlank())
+                        .toList();
+                if (!failures.isEmpty()) {
+                    return "GenAI request validation failed: " + String.join("; ", failures) + ".";
+                }
+            }
+        } catch (JsonProcessingException ignored) {
+            return "GenAI service returned HTTP 422.";
+        }
+        return "GenAI service returned HTTP 422.";
+    }
+
+    private String formatValidationError(JsonNode detail) {
+        String location = StreamSupport.stream(detail.path("loc").spliterator(), false)
+                .map(JsonNode::asText)
+                .filter(part -> !part.equals("body"))
+                .collect(Collectors.joining("."));
+        String message = detail.path("msg").asText();
+        return location.isBlank() || message.isBlank() ? "" : location + ": " + message;
     }
 
     @ExceptionHandler(ResourceAccessException.class)

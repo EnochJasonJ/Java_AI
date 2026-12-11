@@ -4,22 +4,27 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#172033",
-        muted: "#7f899d",
+        ink: "#17182b",
+        muted: "#6b7087",
         brand: {
-          50: "#eff2ff",
-          100: "#dfe5ff",
-          500: "#6878f5",
-          600: "#5264e8",
-          700: "#414fc5",
+          50: "#f1efff",
+          100: "#e5e1ff",
+          400: "#9b8cff",
+          500: "#7868f7",
+          600: "#6250e8",
+          700: "#4e3bd1",
         },
+        paper: "#f5f6fb",
+        accent: "#b8aeff",
+        aqua: "#45c5d8",
       },
       boxShadow: {
-        panel: "0 18px 55px rgba(31, 45, 80, 0.08)",
-        soft: "0 8px 26px rgba(31, 45, 80, 0.07)",
+        panel: "0 18px 48px rgba(33, 31, 75, 0.10)",
+        soft: "0 10px 28px rgba(33, 31, 75, 0.08)",
       },
       fontFamily: {
-        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["Inter Variable", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["Newsreader Variable", "Georgia", "serif"],
       },
     },
   },

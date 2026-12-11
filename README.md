@@ -89,7 +89,7 @@ The backend uses `http://localhost:8000` by default, with 5-second connect and 4
 
 Accounts and tasks are stored in MySQL with per-user ownership; passwords use BCrypt hashes. Registration requires a valid email address and a password of at least 12 characters. Login returns a signed JWT; `GET /api/auth/me` validates the saved JWT and returns the account profile. Password reset and email verification are not implemented. Never use the committed development secrets in production.
 
-The authenticated task API supports `GET /api/tasks`, `POST /api/tasks`, `PUT /api/tasks/{id}`, and `DELETE /api/tasks/{id}`. Task fields are `title`, optional `description`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `priority` (`LOW`, `MEDIUM`, `HIGH`), and optional ISO `dueDate`.
+The authenticated task API supports `GET /api/tasks`, `POST /api/tasks`, `PUT /api/tasks/{id}`, and `DELETE /api/tasks/{id}`. Task fields are `title`, optional `description`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `priority` (`LOW`, `MEDIUM`, `HIGH`), and optional ISO `dueDate`. The frontend Task board shows completion progress and organizes tasks into a three-column Kanban board; move tasks by dragging cards or using the status menu.
 
 In chat, explicitly ask the assistant to create, update, complete, or delete a task. The assistant proposes changes but does not apply them until you confirm in the conversation. Proposals expire after 15 minutes; updates and deletions require an unambiguous saved-task match.
 
@@ -103,7 +103,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173), create an account or sign in, add tasks in **My tasks**, and ask the assistant about them. Tasks belong to the signed-in account. The frontend stores the access JWT and selected conversation/page in browser `localStorage` and the URL, so reloads, direct links, and browser back/forward restore the prior view. The backend validates the JWT on startup and rejects expired or invalid tokens. Access tokens expire after one hour by default (configurable with `JWT_EXPIRATION_SECONDS`), after which the user must sign in again. Since browser storage is readable by JavaScript, protect the frontend against XSS and prefer an HttpOnly-cookie refresh flow for a production deployment. For a separately hosted backend, set `VITE_API_BASE_URL` before starting/building the frontend.
+Open [http://localhost:5173](http://localhost:5173), create an account or sign in, add and organize tasks in **Task board**, and ask the assistant about them. Tasks belong to the signed-in account. The frontend stores the access JWT and selected conversation/page in browser `localStorage` and the URL, so reloads, direct links, and browser back/forward restore the prior view. The backend validates the JWT on startup and rejects expired or invalid tokens. Access tokens expire after one hour by default (configurable with `JWT_EXPIRATION_SECONDS`), after which the user must sign in again. Since browser storage is readable by JavaScript, protect the frontend against XSS and prefer an HttpOnly-cookie refresh flow for a production deployment. For a separately hosted backend, set `VITE_API_BASE_URL` before starting/building the frontend.
 
 ## Obtain a test token
 
@@ -155,7 +155,7 @@ curl -i http://localhost:8080/api/ai/chat \
   -d '{"query":"What tasks do I have, and what should I prioritize?"}'
 ```
 
-The reply includes citations for records from your account. The frontend offers the same task operations under **My tasks**.
+The reply includes citations for records from your account. The frontend offers the same task operations under **Task board**.
 
 ### Chat persistence
 

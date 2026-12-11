@@ -248,9 +248,29 @@ function LoginScreen({ onLogin, busy, error }) {
   );
 }
 
+const TASK_COLUMNS = [
+  { id: "TODO", title: "To do", dot: "bg-[#b78b3c]" },
+  { id: "IN_PROGRESS", title: "In progress", dot: "bg-[#a34b35]" },
+  { id: "DONE", title: "Done", dot: "bg-[#68785d]" },
+];
+
+const PRIORITY_STYLES = {
+  HIGH: "bg-[#f3e2dd] text-[#803526]",
+  MEDIUM: "bg-[#f2ead8] text-[#715520]",
+  LOW: "bg-[#e7ebe3] text-[#4c5d43]",
+};
+
+function formatTaskDate(value) {
+  return new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+  }).format(new Date(`${value}T00:00:00`));
+}
+
 function TaskBoard({ onUnauthorized, tasksError }) {
   const { state, dispatch } = useAppState();
   const { auth, tasks, tasksLoaded } = state;
+  const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState({
     title: "",
     description: "",
@@ -261,9 +281,20 @@ function TaskBoard({ onUnauthorized, tasksError }) {
   const [editingId, setEditingId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [draggedTaskId, setDraggedTaskId] = useState("");
+  const [announcement, setAnnouncement] = useState("");
+  const moveFocusTaskId = useRef("");
+
+  useEffect(() => {
+    if (busy || !moveFocusTaskId.current) return;
+    document.getElementById(`move-${moveFocusTaskId.current}`)?.focus();
+    moveFocusTaskId.current = "";
+  }, [busy, tasks]);
 
   function resetForm() {
     setEditingId("");
+    setFormOpen(false);
+    setError("");
     setDraft({
       title: "",
       description: "",
@@ -273,8 +304,14 @@ function TaskBoard({ onUnauthorized, tasksError }) {
     });
   }
 
+  function startNewTask() {
+    resetForm();
+    setFormOpen(true);
+  }
+
   function editTask(task) {
     setEditingId(task.id);
+    setFormOpen(true);
     setDraft({
       title: task.title,
       description: task.description || "",
@@ -319,6 +356,42 @@ function TaskBoard({ onUnauthorized, tasksError }) {
     }
   }
 
+  async function moveTask(task, status, restoreFocus = false) {
+    if (busy || task.status === status) return;
+    if (restoreFocus) moveFocusTaskId.current = task.id;
+    setBusy(true);
+    setError("");
+    try {
+      const updatedTask = await apiRequest(
+        `/api/tasks/${encodeURIComponent(task.id)}`,
+        auth.token,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            title: task.title,
+            description: task.description || "",
+            status,
+            priority: task.priority,
+            dueDate: task.dueDate || null,
+          }),
+        },
+      );
+      dispatch({ type: "TASK_SAVED", userId: auth.userId, task: updatedTask });
+      const statusTitle =
+        TASK_COLUMNS.find((column) => column.id === status)?.title || status;
+      setAnnouncement(`Moved ${task.title} to ${statusTitle}.`);
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(requestError.message || "Could not move this task.");
+    } finally {
+      setBusy(false);
+      setDraggedTaskId("");
+    }
+  }
+
   async function deleteTask(task) {
     if (busy || !window.confirm(`Delete “${task.title}”? This cannot be undone.`)) {
       return;
@@ -342,146 +415,140 @@ function TaskBoard({ onUnauthorized, tasksError }) {
     }
   }
 
+  const taskCounts = Object.fromEntries(
+    TASK_COLUMNS.map(({ id }) => [
+      id,
+      tasks.filter((task) => task.status === id).length,
+    ]),
+  );
+  const completedCount = taskCounts.DONE;
+  const completion = tasks.length
+    ? Math.round((completedCount / tasks.length) * 100)
+    : 0;
+  const now = new Date();
+  const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+
   return (
     <div className="chat-scroll min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto w-full max-w-[1050px] px-5 py-8 sm:px-8 sm:py-10">
-        <div className="flex flex-col justify-between gap-4 border-b border-[#e2d9cb] pb-6 sm:flex-row sm:items-end">
+      <div className="mx-auto w-full max-w-[1240px] px-5 py-7 sm:px-8 sm:py-9">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#e2d9cb] pb-5 sm:flex-row sm:items-end">
           <div>
             <h2 className="font-display text-3xl font-medium tracking-[-0.03em] text-ink">
-              Your tasks, in one place.
+              Task board
             </h2>
             <p className="mt-2 max-w-[60ch] text-sm leading-6 text-[#6d665c]">
-              Tasks you save here are private to your account and are used to ground the assistant’s answers.
+              Move work from the queue to completion. Your tasks stay private to your account.
             </p>
           </div>
-          <span className="text-sm font-semibold text-brand-700">
-            {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
-          </span>
+          <button
+            type="button"
+            onClick={formOpen ? resetForm : startNewTask}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+          >
+            {formOpen ? <X size={16} /> : <Plus size={16} />}
+            {formOpen ? "Close form" : "Add task"}
+          </button>
         </div>
 
-        <div className="grid gap-8 pt-7 lg:grid-cols-[minmax(0,1fr)_340px]">
-          <section aria-labelledby="task-list-heading">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 id="task-list-heading" className="text-sm font-semibold text-ink">
-                Saved tasks
-              </h3>
-              {!tasksLoaded && (
-                <span className="text-xs text-[#6d665c]" role="status">
-                  Loading…
+        <section aria-labelledby="progress-heading" className="border-b border-[#e2d9cb] py-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h3 id="progress-heading" className="text-sm font-semibold text-ink">
+              Overall progress
+            </h3>
+            <p className="text-sm text-[#6d665c]">
+              <span className="font-semibold tabular-nums text-ink">
+                {completedCount} of {tasks.length}
+              </span>{" "}
+              tasks complete
+              {tasks.length > 0 && (
+                <span className="ml-2 font-semibold tabular-nums text-brand-700">
+                  {completion}%
                 </span>
               )}
-            </div>
+            </p>
+          </div>
+          <div
+            className="mt-3 h-2 overflow-hidden rounded-full bg-[#e5ddd1]"
+            role="progressbar"
+            aria-label="Task completion"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={completion}
+          >
+            <div
+              className="h-full rounded-full bg-brand-600 transition-[width] duration-300 ease-out"
+              style={{ width: `${completion}%` }}
+            />
+          </div>
+          <div className="mt-2 flex justify-between text-xs text-[#6d665c]">
+            <span>{taskCounts.TODO} to do</span>
+            <span>{taskCounts.IN_PROGRESS} in progress</span>
+            <span>{taskCounts.DONE} done</span>
+          </div>
+        </section>
 
-            {!tasksLoaded ? (
-              <p className="py-5 text-sm text-[#6d665c]" role="status">
-                Loading your tasks…
-              </p>
-            ) : tasks.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-[#d6cbbb] bg-white/70 px-6 py-10 text-center">
-                <ListTodo size={24} className="mx-auto text-brand-600" />
-                <h4 className="mt-4 text-base font-semibold text-ink">No saved tasks yet</h4>
-                <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#6d665c]">
-                  Add a real task and the assistant can help prioritize it, summarize its deadline, or break it down.
+        {formOpen && (
+          <section
+            aria-labelledby="task-form-heading"
+            className="my-6 rounded-xl border border-[#d9cdbd] bg-white p-5 sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 id="task-form-heading" className="text-base font-semibold text-ink">
+                  {editingId ? "Edit task" : "Add a task"}
+                </h3>
+                <p className="mt-1 text-sm text-[#6d665c]">
+                  Keep the title clear; details and a due date are optional.
                 </p>
               </div>
-            ) : (
-              <div className="divide-y divide-[#e2d9cb]">
-                {tasks.map((task) => (
-                  <article key={task.id} className="flex gap-4 py-4 first:pt-1">
-                    <span
-                      className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${
-                        task.status === "DONE"
-                          ? "bg-[#958a7a]"
-                          : task.priority === "HIGH"
-                            ? "bg-[#b84d3e]"
-                            : task.priority === "MEDIUM"
-                              ? "bg-[#aa762f]"
-                              : "bg-[#738366]"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <h4 className={`break-words text-sm font-semibold ${task.status === "DONE" ? "text-[#867e71] line-through" : "text-ink"}`}>
-                            {task.title}
-                          </h4>
-                          {task.description && (
-                            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[#6d665c]">
-                              {task.description}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => editTask(task)}
-                            aria-label={`Edit ${task.title}`}
-                            className="rounded-lg p-2 text-[#6d665c] transition hover:bg-brand-50 hover:text-brand-700"
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteTask(task)}
-                            disabled={busy}
-                            aria-label={`Delete ${task.title}`}
-                            className="rounded-lg p-2 text-[#6d665c] transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6d665c]">
-                        <span>{task.status.replace("_", " ")}</span>
-                        <span>{task.priority} priority</span>
-                        {task.dueDate && <span>Due {task.dueDate}</span>}
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section aria-labelledby="task-form-heading" className="self-start border-t border-[#e2d9cb] pt-5 lg:border-l lg:border-t-0 lg:pl-7 lg:pt-0">
-            <h3 id="task-form-heading" className="text-sm font-semibold text-ink">
-              {editingId ? "Edit task" : "Add a task"}
-            </h3>
-            <form onSubmit={saveTask} className="mt-4 space-y-4">
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Title</span>
-                <input
-                  required
-                  maxLength={255}
-                  value={draft.title}
-                  onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                  placeholder="What needs to get done?"
-                  className="h-11 w-full rounded-xl border border-[#e2d9cb] bg-white px-3 text-sm text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Details</span>
-                <textarea
-                  rows={3}
-                  maxLength={5000}
-                  value={draft.description}
-                  onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-                  placeholder="Add context, dependencies, or notes"
-                  className="w-full resize-y rounded-xl border border-[#e2d9cb] bg-white px-3 py-2.5 text-sm leading-5 text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={resetForm}
+                className="rounded-md p-2 text-[#6d665c] transition hover:bg-brand-50 hover:text-brand-700"
+                aria-label="Close task form"
+              >
+                <X size={17} />
+              </button>
+            </div>
+            <form onSubmit={saveTask} className="mt-5">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <label className="block xl:col-span-1">
+                  <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Title</span>
+                  <input
+                    required
+                    autoFocus
+                    maxLength={255}
+                    value={draft.title}
+                    onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                    placeholder="What needs to get done?"
+                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-3 text-sm text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                  />
+                </label>
+                <label className="block xl:col-span-1">
+                  <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Details</span>
+                  <textarea
+                    rows={2}
+                    maxLength={5000}
+                    value={draft.description}
+                    onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+                    placeholder="Notes or context"
+                    className="w-full resize-y rounded-lg border border-[#e2d9cb] bg-white px-3 py-2 text-sm leading-5 text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                  />
+                </label>
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Status</span>
                   <select
                     value={draft.status}
                     onChange={(event) => setDraft({ ...draft, status: event.target.value })}
-                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-2 text-xs text-ink focus:border-brand-500 focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
                   >
-                    <option value="TODO">To do</option>
-                    <option value="IN_PROGRESS">In progress</option>
-                    <option value="DONE">Done</option>
+                    {TASK_COLUMNS.map((column) => (
+                      <option key={column.id} value={column.id}>{column.title}</option>
+                    ))}
                   </select>
                 </label>
                 <label className="block">
@@ -489,35 +556,33 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                   <select
                     value={draft.priority}
                     onChange={(event) => setDraft({ ...draft, priority: event.target.value })}
-                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-2 text-xs text-ink focus:border-brand-500 focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
                   >
                     <option value="LOW">Low</option>
                     <option value="MEDIUM">Medium</option>
                     <option value="HIGH">High</option>
                   </select>
                 </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Due date</span>
+                  <input
+                    type="date"
+                    value={draft.dueDate}
+                    onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
+                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-3 text-sm text-ink focus:border-brand-500 focus:outline-none"
+                  />
+                </label>
               </div>
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Due date</span>
-                <input
-                  type="date"
-                  value={draft.dueDate}
-                  onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
-                  className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-3 text-sm text-ink focus:border-brand-500 focus:outline-none"
-                />
-              </label>
-
               {(error || tasksError) && (
-                <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700">
+                <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm leading-5 text-rose-700">
                   {error || tasksError}
                 </p>
               )}
-
-              <div className="flex gap-2">
+              <div className="mt-5 flex flex-wrap gap-2">
                 <button
                   type="submit"
                   disabled={busy || !draft.title.trim()}
-                  className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {editingId ? <Check size={15} /> : <Plus size={15} />}
                   {busy ? "Saving…" : editingId ? "Save changes" : "Save task"}
@@ -526,7 +591,7 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="h-10 rounded-lg border border-[#e2d9cb] px-3 text-sm font-semibold text-[#655d52] hover:bg-white"
+                    className="h-10 rounded-lg border border-[#e2d9cb] px-4 text-sm font-semibold text-[#655d52] transition hover:bg-[#f7f3ed]"
                   >
                     Cancel
                   </button>
@@ -534,7 +599,154 @@ function TaskBoard({ onUnauthorized, tasksError }) {
               </div>
             </form>
           </section>
-        </div>
+        )}
+
+        <section aria-labelledby="workflow-heading" className="pt-6">
+          <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="workflow-heading" className="text-sm font-semibold text-ink">
+              Your workflow
+            </h3>
+            <p className="text-xs text-[#6d665c]">
+              Drag a card to move it, or use its status menu.
+            </p>
+          </div>
+          {(error || tasksError) && !formOpen && (
+            <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm leading-5 text-rose-700">
+              {error || tasksError}
+            </p>
+          )}
+
+          {!tasksLoaded ? (
+            <p className="py-10 text-sm text-[#6d665c]" role="status">
+              Loading your task board…
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+              {TASK_COLUMNS.map((column) => {
+                const columnTasks = tasks.filter((task) => task.status === column.id);
+                return (
+                  <section
+                    key={column.id}
+                    aria-labelledby={`column-${column.id}`}
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const taskId = event.dataTransfer.getData("text/plain");
+                      const task = tasks.find((item) => item.id === taskId);
+                      if (task) moveTask(task, column.id);
+                      setDraggedTaskId("");
+                    }}
+                    className={`min-w-0 rounded-lg border p-3 transition-colors ${
+                      draggedTaskId
+                        ? "border-dashed border-[#c7a86c] bg-[#eee8dc]"
+                        : "border-[#e5ddd1] bg-[#eee8dc]"
+                    }`}
+                  >
+                    <div className="mb-3 flex items-center justify-between px-1 py-1">
+                      <h4 id={`column-${column.id}`} className="flex items-center gap-2 text-sm font-semibold text-ink">
+                        <span className={`h-2.5 w-2.5 rounded-full ${column.dot}`} aria-hidden="true" />
+                        {column.title}
+                      </h4>
+                      <span className="rounded-md bg-white/70 px-2 py-0.5 text-xs font-semibold tabular-nums text-[#625b50]">
+                        {columnTasks.length}
+                      </span>
+                    </div>
+                    <div role="list" className="space-y-3">
+                      {columnTasks.map((task) => {
+                        const overdue = task.dueDate && task.dueDate < today && task.status !== "DONE";
+                        return (
+                          <article
+                            key={task.id}
+                            role="listitem"
+                            draggable={!busy}
+                            onDragStart={(event) => {
+                              event.dataTransfer.setData("text/plain", task.id);
+                              event.dataTransfer.effectAllowed = "move";
+                              setDraggedTaskId(task.id);
+                            }}
+                            onDragEnd={() => setDraggedTaskId("")}
+                            className={`rounded-md border border-[#e2d9cb] bg-[#fbfaf7] p-3.5 shadow-sm transition ${
+                              busy ? "opacity-70" : "cursor-grab hover:border-[#cfc2b0] active:cursor-grabbing"
+                            } ${draggedTaskId === task.id ? "opacity-45" : ""}`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className={`rounded px-2 py-1 text-[10px] font-bold uppercase tracking-[0.08em] ${PRIORITY_STYLES[task.priority] || PRIORITY_STYLES.MEDIUM}`}>
+                                {task.priority || "MEDIUM"}
+                              </span>
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => editTask(task)}
+                                  disabled={busy}
+                                  aria-label={`Edit ${task.title}`}
+                                  className="rounded p-1.5 text-[#6d665c] transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteTask(task)}
+                                  disabled={busy}
+                                  aria-label={`Delete ${task.title}`}
+                                  className="rounded p-1.5 text-[#6d665c] transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                            <h5 className={`mt-2 break-words text-sm font-semibold leading-5 ${
+                              task.status === "DONE" ? "text-[#867e71] line-through" : "text-ink"
+                            }`}>
+                              {task.title}
+                            </h5>
+                            {task.description && (
+                              <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-5 text-[#6d665c]">
+                                {task.description}
+                              </p>
+                            )}
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#eee8de] pt-2.5">
+                              {task.dueDate ? (
+                                <span className={`text-xs font-medium ${overdue ? "text-rose-700" : "text-[#6d665c]"}`}>
+                                  {overdue ? "Overdue · " : "Due "}
+                                  {formatTaskDate(task.dueDate)}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-[#867e71]">No due date</span>
+                              )}
+                              <label className="sr-only" htmlFor={`move-${task.id}`}>
+                                Move {task.title} to
+                              </label>
+                              <select
+                                id={`move-${task.id}`}
+                                value={task.status}
+                                disabled={busy}
+                                onChange={(event) => moveTask(task, event.target.value, true)}
+                                className="max-w-[130px] rounded border border-[#e2d9cb] bg-transparent px-1.5 py-1 text-[11px] font-semibold text-[#625b50] focus:border-brand-500 focus:outline-none disabled:opacity-50"
+                              >
+                                {TASK_COLUMNS.map((option) => (
+                                  <option key={option.id} value={option.id}>{option.title}</option>
+                                ))}
+                              </select>
+                            </div>
+                          </article>
+                        );
+                      })}
+                      {columnTasks.length === 0 && (
+                        <p className="rounded-md border border-dashed border-[#d6cbbb] px-3 py-5 text-center text-xs text-[#6d665c]">
+                          {tasks.length === 0 ? "Your tasks will appear here." : "No tasks in this stage."}
+                        </p>
+                      )}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -626,7 +838,7 @@ function Sidebar({
               }`}
             >
               <Check size={17} className="text-accent" />
-              My tasks
+              Task board
               <span className="ml-auto rounded-full bg-white/10 px-2 py-0.5 text-[10px]">{tasksCount}</span>
             </button>
           </div>
@@ -1198,7 +1410,7 @@ function ChatPanel({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="font-sans text-base font-semibold tracking-tight text-ink sm:text-lg">
-                {activeView === "tasks" ? "My tasks" : "Task planner"}
+                {activeView === "tasks" ? "Task board" : "Task planner"}
               </h1>
               {sessionId && (
                 <span className="hidden rounded-md bg-brand-50 px-2 py-1 font-mono text-[9px] text-brand-700 sm:inline">
@@ -1207,7 +1419,7 @@ function ChatPanel({
               )}
             </div>
             <p className="mt-1 hidden text-[9px] font-bold uppercase tracking-[0.16em] text-[#6d665c] sm:block">
-              {activeView === "tasks" ? "Your personal task list" : "Saved conversations"}
+              {activeView === "tasks" ? "Progress and workflow" : "Saved conversations"}
             </p>
           </div>
         </div>

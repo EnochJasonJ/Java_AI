@@ -94,16 +94,11 @@ public class AiAssistantService {
         AiChatSession session;
         if (request.sessionId() == null || request.sessionId().isBlank()) {
             String id = UUID.randomUUID().toString();
-            session = sessionRepository.save(new AiChatSession(id, userId, createTitle(request.query())));
+            session = new AiChatSession(id, userId, createTitle(request.query()));
         } else {
             session = sessionRepository.findByIdAndUserId(request.sessionId(), userId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Chat session not found."));
-            session.touch();
-            sessionRepository.save(session);
         }
-
-        messageRepository.save(new AiChatMessage(
-                session.getId(), AiChatMessage.Role.USER, request.query(), null, 0));
 
         List<TaskItem> recentTasks = taskRepository
                 .findTop31ByUserIdOrderByUpdatedAtDesc(userId);
@@ -121,6 +116,15 @@ public class AiAssistantService {
                 .retrieve()
                 .body(PythonRagResponse.class);
         validateGenAiResponse(response);
+
+        if (request.sessionId() == null || request.sessionId().isBlank()) {
+            sessionRepository.save(session);
+        } else {
+            session.touch();
+            sessionRepository.save(session);
+        }
+        messageRepository.save(new AiChatMessage(
+                session.getId(), AiChatMessage.Role.USER, request.query(), null, 0));
 
         List<CitationDto> citations = response.citations() == null ? List.of() : response.citations();
         String answer = response.answer();

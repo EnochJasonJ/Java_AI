@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 
 import com.app.dto.GenAiDtos.ChatQueryRequest;
 import com.app.dto.GenAiDtos.TaskActionDto;
@@ -33,11 +34,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 class AiAssistantServiceTest {
     @AfterEach
@@ -288,6 +291,46 @@ class AiAssistantServiceTest {
         assertEquals(AiPendingAction.ResolutionStatus.CANCELLED, pendingAction.getResolutionStatus());
         verifyNoInteractions(taskService);
         verify(pendingActionRepository).save(pendingAction);
+    }
+
+    @Test
+    void outOfScopeQueryIsRejectedBeforeChatHistoryIsSaved() {
+        Long userId = 17L;
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(userId, null, List.of()));
+        AiChatSessionRepository sessionRepository = mock(AiChatSessionRepository.class);
+        AiChatMessageRepository messageRepository = mock(AiChatMessageRepository.class);
+        AiPendingActionRepository pendingActionRepository = mock(AiPendingActionRepository.class);
+        TaskRepository taskRepository = mock(TaskRepository.class);
+        when(taskRepository.findTop31ByUserIdOrderByUpdatedAtDesc(userId)).thenReturn(List.of());
+
+        RestClient.Builder clientBuilder = RestClient.builder().baseUrl("http://genai.test");
+        MockRestServiceServer mockServer = MockRestServiceServer.bindTo(clientBuilder).build();
+        mockServer.expect(requestTo("http://genai.test/ai/rag"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("""
+                                {"detail":{"code":"QUERY_OUT_OF_SCOPE","message":"Only task-related requests are accepted."}}
+                                """));
+
+        AiAssistantService service = new AiAssistantService(
+                sessionRepository,
+                messageRepository,
+                pendingActionRepository,
+                taskRepository,
+                mock(TaskService.class),
+                mock(AiRateLimiter.class),
+                clientBuilder.build(),
+                new ObjectMapper());
+
+        RestClientResponseException exception = assertThrows(
+                RestClientResponseException.class,
+                () -> service.chat(new ChatQueryRequest(null, "What's the temperature?")));
+
+        mockServer.verify();
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY.value(), exception.getStatusCode().value());
+        verifyNoInteractions(sessionRepository, messageRepository, pendingActionRepository);
     }
 
     @Test

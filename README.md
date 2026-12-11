@@ -65,12 +65,14 @@ source .venv/bin/activate
 pip install -r requirements.txt
 cp -n .env.example .env
 # Edit .env and set GENAI_INTERNAL_SECRET and GEMINI_API_KEY.
-uvicorn main:app --host 0.0.0.0 --port 8000
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 Swagger docs are available at [http://localhost:8000/docs](http://localhost:8000/docs). The service fails closed if `GENAI_INTERNAL_SECRET` is unset and returns `503 Service Unavailable` if `GEMINI_API_KEY` is unset. There are no mock answers or sample task records. Get a Gemini key from [Google AI Studio](https://aistudio.google.com/apikey), then restart FastAPI after editing `.env`.
 
-When Gemini is configured, queries are limited to 4,000 characters, generated answers to 6,000 characters, and model output to 2,048 tokens. The user's query and up to 30 of that authenticated account's saved tasks are sent to Google; internal user and session IDs are not sent, and task IDs are replaced with request-scoped references. Gemini calls use `store=false` and safety filters, with blocked requests returning a safe refusal. Do not store sensitive secrets in task descriptions. The assistant cites saved tasks for task-grounded answers.
+Task scope and model safety policies live in `fastapi-genai-service/guardrails.py`. In local development, `--reload` restarts FastAPI when Python files change; restart Spring Boot after changing its Java files.
+
+When Gemini is configured, queries are limited to 4,000 characters, generated answers to 6,000 characters, and model output to 2,048 tokens. A separate scope check receives only the query; only task-related requests proceed to answer generation with up to 30 of that authenticated account's saved tasks. Other requests are rejected with `422 Unprocessable Entity`, aren't saved to chat history, and appear in the frontend as a toast notification. Internal user and session IDs are not sent to Google, and task IDs are replaced with request-scoped references. Gemini calls use `store=false` and safety filters, with blocked requests returning a safe refusal. Do not store sensitive secrets in task descriptions. The assistant cites saved tasks for task-grounded answers.
 
 ## Start Spring Boot
 

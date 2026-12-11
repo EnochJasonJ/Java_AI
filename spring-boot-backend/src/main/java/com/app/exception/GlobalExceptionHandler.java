@@ -48,6 +48,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RestClientResponseException.class)
     public ResponseEntity<ErrorPayload> handleGenAiHttpError(
             RestClientResponseException exception, HttpServletRequest request) {
+        String scopeRejectionMessage = scopeRejectionMessage(exception);
+        if (scopeRejectionMessage != null) {
+            return error(HttpStatus.UNPROCESSABLE_ENTITY, scopeRejectionMessage, request);
+        }
         String message = exception.getStatusCode().value() == 422
                 ? validationErrorMessage(exception)
                 : "GenAI service returned HTTP " + exception.getStatusCode().value() + ".";
@@ -55,6 +59,24 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_GATEWAY,
                 message,
                 request);
+    }
+
+    private String scopeRejectionMessage(RestClientResponseException exception) {
+        if (exception.getStatusCode().value() != 422) {
+            return null;
+        }
+        try {
+            JsonNode detail = objectMapper.readTree(exception.getResponseBodyAsString()).path("detail");
+            if (!"QUERY_OUT_OF_SCOPE".equals(detail.path("code").asText())) {
+                return null;
+            }
+            String message = detail.path("message").asText();
+            return message.isBlank()
+                    ? "I can only help with tasks and project planning."
+                    : message;
+        } catch (JsonProcessingException ignored) {
+            return null;
+        }
     }
 
     private String validationErrorMessage(RestClientResponseException exception) {

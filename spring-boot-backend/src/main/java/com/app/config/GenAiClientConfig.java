@@ -18,7 +18,7 @@ public class GenAiClientConfig {
             @Value("${genai.internal.secret}") String internalSecret) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofSeconds(45));
+        factory.setReadTimeout(Duration.ofSeconds(60));
 
         return RestClient.builder()
                 .baseUrl(genAiBaseUrl)

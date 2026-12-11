@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CalendarDays,
   Check,
+  CircleAlert,
   CircleHelp,
   FileText,
   Flag,
@@ -857,6 +858,35 @@ function MessageBubble({ message }) {
   );
 }
 
+function ToastNotice({ message, onDismiss }) {
+  useEffect(() => {
+    if (!message) return undefined;
+    const timeoutId = window.setTimeout(onDismiss, 6000);
+    return () => window.clearTimeout(timeoutId);
+  }, [message, onDismiss]);
+
+  if (!message) return null;
+
+  return (
+    <div
+      role="alert"
+      aria-live="assertive"
+      className="fixed bottom-5 left-1/2 z-50 flex w-[calc(100vw-2rem)] max-w-[560px] -translate-x-1/2 items-start gap-3 rounded-xl border border-[#cf8f73]/50 bg-[#292620] p-4 text-sm leading-5 text-[#f3eee4] shadow-xl animate-rise-in sm:bottom-7 sm:left-auto sm:right-7 sm:translate-x-0"
+    >
+      <CircleAlert size={18} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
+      <p className="min-w-0 flex-1 break-words">{message}</p>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss notification"
+        className="shrink-0 rounded-md p-1 text-sidebar-muted transition hover:bg-white/10 hover:text-white"
+      >
+        <X size={16} />
+      </button>
+    </div>
+  );
+}
+
 function PendingActionCard({ action, busy, onResolve }) {
   const isDelete = action.operation === "DELETE";
   const subject = action.operation === "CREATE" ? action.title : action.taskTitle;
@@ -961,11 +991,13 @@ function ChatPanel({
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [toastMessage, setToastMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const listRef = useRef(null);
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
+  const dismissToast = useCallback(() => setToastMessage(""), []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -1007,6 +1039,7 @@ function ChatPanel({
     dispatch({ type: "MESSAGE_ADDED", userId: auth.userId, message: userMessage });
     setQuery("");
     setError("");
+    setToastMessage("");
     setBusy(true);
 
     try {
@@ -1048,6 +1081,19 @@ function ChatPanel({
     } catch (requestError) {
       if (requestError.status === 401) {
         onLogout();
+        return;
+      }
+      if (requestError.status === 422) {
+        dispatch({
+          type: "MESSAGE_REMOVED",
+          userId: auth.userId,
+          messageId: userMessage.id,
+        });
+        setQuery(trimmed);
+        setToastMessage(
+          requestError.message ||
+            "I can only help with tasks and project planning. Try asking about a task, deadline, priority, or project.",
+        );
         return;
       }
       setError(
@@ -1336,6 +1382,7 @@ function ChatPanel({
         )}
         </div>
       </div>
+      <ToastNotice message={toastMessage} onDismiss={dismissToast} />
     </div>
   );
 }

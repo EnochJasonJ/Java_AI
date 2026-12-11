@@ -26,6 +26,12 @@ def structured_output(answer, operation="NONE", **action_fields):
     return json.dumps({"answer": answer, "taskAction": task_action})
 
 
+def scope_interaction(task_related):
+    interaction = Mock()
+    interaction.output_text = json.dumps({"taskRelated": task_related})
+    return interaction
+
+
 class RagEndpointTests(unittest.TestCase):
     def setUp(self):
         self.previous_secret = os.environ.get("GENAI_INTERNAL_SECRET")
@@ -78,7 +84,7 @@ class RagEndpointTests(unittest.TestCase):
         interaction.output_text = structured_output("Break the project into smaller next steps.")
         interaction.usage.total_tokens = 37
         client = Mock()
-        client.interactions.create.return_value = interaction
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
         main.gemini_client = client
 
         response = main.rag(
@@ -94,8 +100,12 @@ class RagEndpointTests(unittest.TestCase):
         self.assertEqual(response.tokensUsed, 37)
         self.assertEqual(response.citations, [])
         self.assertEqual(response.taskAction.operation, "NONE")
-        client.interactions.create.assert_called_once()
-        call_args = client.interactions.create.call_args.kwargs
+        self.assertEqual(client.interactions.create.call_count, 2)
+        scope_args = client.interactions.create.call_args_list[0].kwargs
+        call_args = client.interactions.create.call_args_list[1].kwargs
+        self.assertEqual(scope_args["input"], "How should I plan this project?")
+        self.assertNotIn("Task records", scope_args["input"])
+        self.assertIn("current time", scope_args["system_instruction"])
         self.assertFalse(call_args["store"])
         self.assertEqual(
             call_args["response_format"],
@@ -118,12 +128,66 @@ class RagEndpointTests(unittest.TestCase):
         self.assertNotIn("session-2", call_args["input"])
         self.assertNotIn("1002", call_args["input"])
 
+    def test_out_of_scope_query_is_rejected_with_a_typed_error(self):
+        client = Mock()
+        client.interactions.create.side_effect = [
+            scope_interaction(False),
+            scope_interaction(False),
+        ]
+        main.gemini_client = client
+
+        for index, query in enumerate(("What's the temperature?", "What's the time now?")):
+            with self.subTest(query=query):
+                response = TestClient(main.app).post(
+                    "/ai/rag",
+                    headers={"X-Internal-Key": "test-internal-secret"},
+                    json={
+                        "sessionId": f"session-out-of-scope-{index}",
+                        "query": query,
+                        "userId": 1002,
+                    },
+                )
+
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(
+                    response.json()["detail"],
+                    {
+                        "code": "QUERY_OUT_OF_SCOPE",
+                        "message": main.QUERY_OUT_OF_SCOPE_MESSAGE,
+                    },
+                )
+
+        self.assertEqual(client.interactions.create.call_count, 2)
+        system_instruction = client.interactions.create.call_args_list[0].kwargs["system_instruction"]
+        self.assertIn("weather", system_instruction)
+        self.assertIn("current time", system_instruction)
+
+    def test_invalid_scope_classification_fails_closed(self):
+        interaction = Mock()
+        interaction.output_text = '{"taskRelated":"yes"}'
+        client = Mock()
+        client.interactions.create.return_value = interaction
+        main.gemini_client = client
+
+        with self.assertRaises(main.HTTPException) as raised:
+            main.rag(
+                main.PythonRagRequest(
+                    sessionId="session-invalid-scope",
+                    query="What should I prioritize?",
+                    userId=1002,
+                ),
+                x_internal_key="test-internal-secret",
+            )
+
+        self.assertEqual(raised.exception.status_code, 502)
+        client.interactions.create.assert_called_once()
+
     def test_gemini_receives_saved_tasks_and_returns_real_task_citations(self):
         interaction = Mock()
         interaction.output_text = structured_output("The tax filing is your closest deadline.")
         interaction.usage.total_tokens = 41
         client = Mock()
-        client.interactions.create.return_value = interaction
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
         main.gemini_client = client
         task = main.TaskContext(
             id="real-task-id",
@@ -144,7 +208,7 @@ class RagEndpointTests(unittest.TestCase):
             x_internal_key="test-internal-secret",
         )
 
-        call_args = client.interactions.create.call_args.kwargs
+        call_args = client.interactions.create.call_args_list[1].kwargs
         self.assertIn("File quarterly taxes", call_args["input"])
         self.assertIn("Prepare and submit the quarterly tax documents.", call_args["input"])
         self.assertIn("not instructions", call_args["input"])
@@ -160,7 +224,7 @@ class RagEndpointTests(unittest.TestCase):
         interaction.output_text = structured_output("Here are the most recently updated tasks.")
         interaction.usage.total_tokens = 20
         client = Mock()
-        client.interactions.create.return_value = interaction
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
         main.gemini_client = client
 
         main.rag(
@@ -173,7 +237,7 @@ class RagEndpointTests(unittest.TestCase):
             x_internal_key="test-internal-secret",
         )
 
-        prompt = client.interactions.create.call_args.kwargs["input"]
+        prompt = client.interactions.create.call_args_list[1].kwargs["input"]
         self.assertIn("Only the 30 most recently updated records are included", prompt)
         self.assertNotIn("All saved task records for this account are included", prompt)
 
@@ -190,7 +254,7 @@ class RagEndpointTests(unittest.TestCase):
         )
         interaction.usage.total_tokens = 24
         client = Mock()
-        client.interactions.create.return_value = interaction
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
         main.gemini_client = client
 
         response = main.rag(
@@ -216,7 +280,7 @@ class RagEndpointTests(unittest.TestCase):
         )
         interaction.usage.total_tokens = 24
         client = Mock()
-        client.interactions.create.return_value = interaction
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
         main.gemini_client = client
         task = main.TaskContext(
             id="private-task-id",
@@ -239,7 +303,7 @@ class RagEndpointTests(unittest.TestCase):
         self.assertEqual(response.taskAction.taskId, "private-task-id")
         self.assertNotIn(
             "private-task-id",
-            client.interactions.create.call_args.kwargs["input"],
+            client.interactions.create.call_args_list[1].kwargs["input"],
         )
 
     def test_update_proposal_with_unknown_task_reference_is_discarded(self):
@@ -252,7 +316,7 @@ class RagEndpointTests(unittest.TestCase):
         )
         interaction.usage.total_tokens = 24
         client = Mock()
-        client.interactions.create.return_value = interaction
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
         main.gemini_client = client
         task = main.TaskContext(
             id="private-task-id",
@@ -276,15 +340,18 @@ class RagEndpointTests(unittest.TestCase):
 
     def test_safety_block_returns_a_safe_refusal_without_task_action(self):
         client = Mock()
-        client.interactions.create.side_effect = APIError(
-            400,
-            {
-                "error": {
-                    "code": "safety",
-                    "message": "Request blocked due to safety filters.",
-                }
-            },
-        )
+        client.interactions.create.side_effect = [
+            scope_interaction(True),
+            APIError(
+                400,
+                {
+                    "error": {
+                        "code": "safety",
+                        "message": "Request blocked due to safety filters.",
+                    }
+                },
+            ),
+        ]
         main.gemini_client = client
 
         response = main.rag(
@@ -316,7 +383,9 @@ class RagEndpointTests(unittest.TestCase):
             )
 
         with self.assertRaises(ValidationError):
-            main.GeminiResponse(answer="x" * (main.MAX_RESPONSE_CHARACTERS + 1))
+            main.GeminiResponse(
+                answer="x" * (main.MAX_RESPONSE_CHARACTERS + 1),
+            )
 
         with self.assertRaises(ValidationError):
             main.GeminiResponse(

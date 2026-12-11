@@ -144,6 +144,12 @@ function reducer(state, action) {
     case "MESSAGE_ADDED":
       if (state.auth?.userId !== action.userId) return state;
       return { ...state, messages: [...state.messages, action.message] };
+    case "MESSAGE_REMOVED":
+      if (state.auth?.userId !== action.userId) return state;
+      return {
+        ...state,
+        messages: state.messages.filter((message) => message.id !== action.messageId),
+      };
     case "CHAT_SUCCEEDED":
       if (state.auth?.userId !== action.userId) return state;
       return {

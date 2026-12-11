@@ -14,6 +14,30 @@ import org.springframework.web.client.RestClientResponseException;
 
 class GlobalExceptionHandlerTest {
     @Test
+    void preservesOutOfScopeStatusAndUserMessage() {
+        String responseBody = """
+                {"detail":{"code":"QUERY_OUT_OF_SCOPE","message":"I can only help with tasks and project planning."}}
+                """;
+        RestClientResponseException exception = new RestClientResponseException(
+                "Unprocessable Entity",
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "Unprocessable Entity",
+                HttpHeaders.EMPTY,
+                responseBody.getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/api/ai/chat");
+
+        var response = new GlobalExceptionHandler(new ObjectMapper())
+                .handleGenAiHttpError(exception, request);
+
+        assertEquals(422, response.getStatusCode().value());
+        assertEquals(
+                "I can only help with tasks and project planning.",
+                response.getBody().message());
+    }
+
+    @Test
     void reportsValidationLocationWithoutEchoingSubmittedTaskData() {
         String responseBody = """
                 {"detail":[{"loc":["body","tasks",0,"dueDate"],"msg":"Input should be a valid string","input":"private task"}]}

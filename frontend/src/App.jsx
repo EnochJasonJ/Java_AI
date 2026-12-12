@@ -267,9 +267,9 @@ function formatTaskDate(value) {
   }).format(new Date(`${value}T00:00:00`));
 }
 
-function TaskBoard({ onUnauthorized, tasksError }) {
+function TaskBoard({ onUnauthorized, tasksError, projectsError }) {
   const { state, dispatch } = useAppState();
-  const { auth, tasks, tasksLoaded } = state;
+  const { auth, tasks, tasksLoaded, projects, projectsLoaded } = state;
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState({
     title: "",
@@ -277,10 +277,15 @@ function TaskBoard({ onUnauthorized, tasksError }) {
     status: "TODO",
     priority: "MEDIUM",
     dueDate: "",
+    projectId: "",
   });
+  const [projectDraft, setProjectDraft] = useState({ name: "", description: "" });
   const [editingId, setEditingId] = useState("");
+  const [editingProjectId, setEditingProjectId] = useState("");
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [projectFormError, setProjectFormError] = useState("");
   const [draggedTaskId, setDraggedTaskId] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const moveFocusTaskId = useRef("");
@@ -301,7 +306,15 @@ function TaskBoard({ onUnauthorized, tasksError }) {
       status: "TODO",
       priority: "MEDIUM",
       dueDate: "",
+      projectId: "",
     });
+  }
+
+  function resetProjectForm() {
+    setEditingProjectId("");
+    setProjectFormOpen(false);
+    setProjectFormError("");
+    setProjectDraft({ name: "", description: "" });
   }
 
   function startNewTask() {
@@ -318,8 +331,24 @@ function TaskBoard({ onUnauthorized, tasksError }) {
       status: task.status,
       priority: task.priority,
       dueDate: task.dueDate || "",
+      projectId: task.projectId || "",
     });
     setError("");
+  }
+
+  function editProject(project) {
+    setEditingProjectId(project.id);
+    setProjectFormOpen(true);
+    setProjectDraft({
+      name: project.name,
+      description: project.description || "",
+    });
+    setProjectFormError("");
+  }
+
+  function startNewProject() {
+    resetProjectForm();
+    setProjectFormOpen(true);
   }
 
   async function saveTask(event) {
@@ -332,6 +361,7 @@ function TaskBoard({ onUnauthorized, tasksError }) {
       title: draft.title.trim(),
       description: draft.description.trim(),
       dueDate: draft.dueDate || null,
+      projectId: draft.projectId || null,
     };
 
     try {
@@ -373,6 +403,7 @@ function TaskBoard({ onUnauthorized, tasksError }) {
             status,
             priority: task.priority,
             dueDate: task.dueDate || null,
+            projectId: task.projectId || null,
           }),
         },
       );
@@ -389,6 +420,73 @@ function TaskBoard({ onUnauthorized, tasksError }) {
     } finally {
       setBusy(false);
       setDraggedTaskId("");
+    }
+  }
+
+  async function saveProject(event) {
+    event.preventDefault();
+    if (!projectDraft.name.trim() || busy) return;
+    setBusy(true);
+    setProjectFormError("");
+    try {
+      const project = await apiRequest(
+        editingProjectId
+          ? `/api/projects/${encodeURIComponent(editingProjectId)}`
+          : "/api/projects",
+        auth.token,
+        {
+          method: editingProjectId ? "PUT" : "POST",
+          body: JSON.stringify({
+            name: projectDraft.name.trim(),
+            description: projectDraft.description.trim(),
+          }),
+        },
+      );
+      dispatch({ type: "PROJECT_SAVED", userId: auth.userId, project });
+      resetProjectForm();
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setProjectFormError(requestError.message || "Could not save this project.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteProject(project) {
+    if (
+      busy ||
+      !window.confirm(
+        `Delete “${project.name}”? Its tasks will remain on your board as unassigned.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setProjectFormError("");
+    try {
+      await apiRequest(`/api/projects/${encodeURIComponent(project.id)}`, auth.token, {
+        method: "DELETE",
+      });
+      dispatch({
+        type: "PROJECT_REMOVED",
+        userId: auth.userId,
+        projectId: project.id,
+      });
+      setDraft((current) =>
+        current.projectId === project.id ? { ...current, projectId: "" } : current,
+      );
+      if (editingProjectId === project.id) resetProjectForm();
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setProjectFormError(requestError.message || "Could not delete this project.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -431,6 +529,7 @@ function TaskBoard({ onUnauthorized, tasksError }) {
     String(now.getMonth() + 1).padStart(2, "0"),
     String(now.getDate()).padStart(2, "0"),
   ].join("-");
+  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
 
   return (
     <div className="chat-scroll min-h-0 flex-1 overflow-y-auto">
@@ -491,6 +590,156 @@ function TaskBoard({ onUnauthorized, tasksError }) {
           </div>
         </section>
 
+        <section aria-labelledby="projects-heading" className="border-b border-[#e2d9cb] py-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 id="projects-heading" className="text-sm font-semibold text-ink">
+                Projects
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-[#6d665c]">
+                Optional groups for related tasks. Unassigned tasks still count toward overall progress.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={projectFormOpen ? resetProjectForm : startNewProject}
+              disabled={busy}
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[#d9cdbd] bg-white px-3 text-xs font-semibold text-ink transition hover:bg-[#f7f3ed] disabled:opacity-50"
+            >
+              {projectFormOpen ? <X size={14} /> : <Plus size={14} />}
+              {projectFormOpen ? "Close form" : "Add project"}
+            </button>
+          </div>
+
+          {(projectsError || projectFormError) && (
+            <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm leading-5 text-rose-700">
+              {projectFormError || projectsError}
+            </p>
+          )}
+
+          {projectFormOpen && (
+            <form
+              onSubmit={saveProject}
+              className="mt-4 grid gap-3 rounded-lg border border-[#e2d9cb] bg-white p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end"
+            >
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Project name</span>
+                <input
+                  required
+                  autoFocus
+                  maxLength={120}
+                  value={projectDraft.name}
+                  onChange={(event) => setProjectDraft({ ...projectDraft, name: event.target.value })}
+                  placeholder="e.g. Website refresh"
+                  className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-3 text-sm text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Description <span className="font-normal text-[#867e71]">· optional</span></span>
+                <input
+                  maxLength={2000}
+                  value={projectDraft.description}
+                  onChange={(event) => setProjectDraft({ ...projectDraft, description: event.target.value })}
+                  placeholder="What is this project about?"
+                  className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-3 text-sm text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
+                />
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={busy || !projectDraft.name.trim()}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? "Saving…" : editingProjectId ? "Save project" : "Create project"}
+                </button>
+                {editingProjectId && (
+                  <button
+                    type="button"
+                    onClick={resetProjectForm}
+                    className="h-10 rounded-lg border border-[#e2d9cb] px-3 text-sm font-semibold text-[#655d52] transition hover:bg-[#f7f3ed]"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </form>
+          )}
+
+          {!projectsLoaded ? (
+            <p className="mt-4 text-sm text-[#6d665c]" role="status">Loading projects…</p>
+          ) : projects.length === 0 ? (
+            <p className="mt-4 rounded-lg border border-dashed border-[#d6cbbb] px-4 py-4 text-sm text-[#6d665c]">
+              No projects yet. You can keep tasks unassigned or create a project to track them together.
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {projects.map((project) => {
+                const projectTasks = tasks.filter((task) => task.projectId === project.id);
+                const projectCompleted = projectTasks.filter((task) => task.status === "DONE").length;
+                const projectProgress = projectTasks.length
+                  ? Math.round((projectCompleted / projectTasks.length) * 100)
+                  : 0;
+                return (
+                  <article
+                    key={project.id}
+                    className="rounded-lg border border-[#e2d9cb] bg-white p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h4 className="break-words text-sm font-semibold text-ink">{project.name}</h4>
+                        {project.description && (
+                          <p className="mt-1 break-words text-xs leading-5 text-[#6d665c]">
+                            {project.description}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => editProject(project)}
+                          disabled={busy}
+                          aria-label={`Edit ${project.name}`}
+                          className="rounded p-1.5 text-[#6d665c] transition hover:bg-brand-50 hover:text-brand-700 disabled:opacity-50"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteProject(project)}
+                          disabled={busy}
+                          aria-label={`Delete ${project.name}`}
+                          className="rounded p-1.5 text-[#6d665c] transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex items-baseline justify-between gap-2 text-xs">
+                      <span className="text-[#6d665c]">
+                        {projectCompleted} of {projectTasks.length} tasks complete
+                      </span>
+                      <span className="font-semibold tabular-nums text-ink">{projectProgress}%</span>
+                    </div>
+                    <div
+                      className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#e5ddd1]"
+                      role="progressbar"
+                      aria-label={`${project.name} completion`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={projectProgress}
+                    >
+                      <div
+                        className="h-full rounded-full bg-brand-600 transition-[width] duration-300 ease-out"
+                        style={{ width: `${projectProgress}%` }}
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
         {formOpen && (
           <section
             aria-labelledby="task-form-heading"
@@ -515,7 +764,7 @@ function TaskBoard({ onUnauthorized, tasksError }) {
               </button>
             </div>
             <form onSubmit={saveTask} className="mt-5">
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
                 <label className="block xl:col-span-1">
                   <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Title</span>
                   <input
@@ -538,6 +787,26 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                     placeholder="Notes or context"
                     className="w-full resize-y rounded-lg border border-[#e2d9cb] bg-white px-3 py-2 text-sm leading-5 text-ink placeholder:text-[#867e71] focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10"
                   />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">
+                    Project <span className="font-normal text-[#867e71]">· optional</span>
+                  </span>
+                  <select
+                    value={draft.projectId}
+                    onChange={(event) => setDraft({ ...draft, projectId: event.target.value })}
+                    className="h-10 w-full rounded-lg border border-[#e2d9cb] bg-white px-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
+                  >
+                    {draft.projectId && !projects.some((project) => project.id === draft.projectId) && (
+                      <option value={draft.projectId}>
+                        {projectsLoaded ? "Project unavailable" : "Loading project…"}
+                      </option>
+                    )}
+                    <option value="">No project</option>
+                    {projects.map((project) => (
+                      <option key={project.id} value={project.id}>{project.name}</option>
+                    ))}
+                  </select>
                 </label>
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-semibold text-[#4d473f]">Status</span>
@@ -703,6 +972,11 @@ function TaskBoard({ onUnauthorized, tasksError }) {
                             }`}>
                               {task.title}
                             </h5>
+                            {task.projectId && projectNames.has(task.projectId) && (
+                              <span className="mt-2 inline-flex max-w-full truncate rounded bg-[#eee8dc] px-2 py-1 text-[10px] font-semibold text-[#625b50]">
+                                {projectNames.get(task.projectId)}
+                              </span>
+                            )}
                             {task.description && (
                               <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-5 text-[#6d665c]">
                                 {task.description}
@@ -1101,13 +1375,21 @@ function ToastNotice({ message, onDismiss }) {
 
 function PendingActionCard({ action, busy, onResolve }) {
   const isDelete = action.operation === "DELETE";
-  const subject = action.operation === "CREATE" ? action.title : action.taskTitle;
+  const isProjectDelete = action.operation === "DELETE_PROJECT";
+  const isProjectCreation = action.operation === "CREATE_PROJECT";
+  const isProjectAssignment = action.operation === "ASSIGN_PROJECT";
+  const subject =
+    action.operation === "CREATE" || isProjectCreation
+      ? action.title
+      : action.taskTitle;
   const changes = [];
 
   if (action.operation === "UPDATE" && action.title) {
     changes.push(`Rename to ${action.title}`);
   }
-  if (action.description) changes.push(`Details: ${action.description}`);
+  if (action.description) {
+    changes.push(`${isProjectCreation ? "Project details" : "Details"}: ${action.description}`);
+  }
   if (action.clearDescription) changes.push("Clear task details");
   if (action.status) changes.push(`Status: ${action.status.replaceAll("_", " ")}`);
   if (action.priority) changes.push(`Priority: ${action.priority}`);
@@ -1116,23 +1398,39 @@ function PendingActionCard({ action, busy, onResolve }) {
 
   return (
     <section
-      aria-label="Task change awaiting confirmation"
+      aria-label="Task or project change awaiting confirmation"
       className="max-w-[640px] rounded-2xl border border-success-100 bg-success-50 p-4 shadow-soft sm:p-5"
     >
       <div className="flex items-start gap-3">
         <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white text-success-700">
-          {isDelete ? <Trash2 size={16} /> : <Check size={16} />}
+          {isDelete || isProjectDelete ? <Trash2 size={16} /> : <Check size={16} />}
         </span>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-ink">
-            {isDelete ? "Confirm task deletion" : `Review ${action.operation.toLowerCase()} proposal`}
+            {isDelete
+              ? "Confirm task deletion"
+              : isProjectDelete
+                ? "Confirm project deletion"
+              : isProjectCreation
+                ? "Review project creation"
+                : isProjectAssignment
+                  ? "Review project assignment"
+                  : `Review ${action.operation.toLowerCase()} proposal`}
           </h3>
           <p className="mt-1 text-sm leading-5 text-success-700">
             {isDelete
               ? `Delete “${subject}”? This cannot be undone.`
-              : action.operation === "CREATE"
-                ? `Create “${subject}” in your saved tasks?`
-                : `Apply these changes to “${subject}”?`}
+              : isProjectDelete
+                ? `Delete project “${action.title}” and all tasks assigned to it? This cannot be undone.`
+              : isProjectCreation && action.taskTitle
+                ? `Create project “${action.title}” and assign task “${action.taskTitle}” to it?`
+                : isProjectCreation
+                  ? `Create project “${action.title}”?`
+                  : isProjectAssignment
+                    ? `Assign task “${action.taskTitle}” to project “${action.title}”?`
+                    : action.operation === "CREATE"
+                      ? `Create “${subject}” in your saved tasks?`
+                      : `Apply these changes to “${subject}”?`}
           </p>
           {changes.length > 0 && (
             <ul className="mt-3 max-h-40 space-y-1 overflow-y-auto break-words text-xs leading-5 text-success-700">
@@ -1153,13 +1451,21 @@ function PendingActionCard({ action, busy, onResolve }) {
               onClick={() => onResolve(action.id, "confirm")}
               disabled={busy}
               className={`inline-flex min-h-9 items-center gap-2 rounded-xl px-3.5 text-xs font-semibold text-white transition disabled:cursor-wait disabled:opacity-60 ${
-                isDelete
+                isDelete || isProjectDelete
                   ? "bg-rose-700 hover:bg-rose-800"
                   : "bg-brand-600 hover:bg-brand-700"
               }`}
             >
               <Check size={14} />
-              {isDelete ? "Confirm delete" : "Confirm change"}
+              {isDelete
+                ? "Confirm delete"
+                : isProjectDelete
+                  ? "Delete project"
+                : isProjectCreation
+                  ? "Create project"
+                  : isProjectAssignment
+                    ? "Assign task"
+                    : "Confirm change"}
             </button>
             <button
               type="button"
@@ -1180,12 +1486,14 @@ function PendingActionCard({ action, busy, onResolve }) {
 function ChatPanel({
   onLogout,
   onTasksChanged,
+  onProjectsChanged,
   onSelectSession,
   onNewChat,
   onSessionCreated,
   onSetView,
   historyError,
   tasksError,
+  projectsError,
 }) {
   const { state, dispatch } = useAppState();
   const {
@@ -1352,6 +1660,7 @@ function ChatPanel({
         },
       });
       if (data.tasksChanged) onTasksChanged();
+      if (data.projectsChanged) onProjectsChanged();
     } catch (requestError) {
       if (requestError.status === 401) {
         onLogout();
@@ -1447,7 +1756,11 @@ function ChatPanel({
           className="planner-canvas relative flex min-h-0 flex-1 flex-col"
         >
         {activeView === "tasks" ? (
-          <TaskBoard onUnauthorized={onLogout} tasksError={tasksError} />
+          <TaskBoard
+            onUnauthorized={onLogout}
+            tasksError={tasksError}
+            projectsError={projectsError}
+          />
         ) : (
           <>
         <div
@@ -1605,10 +1918,12 @@ export default function App() {
   const sessionListRequestId = useRef(0);
   const historyRequestId = useRef(0);
   const taskListRequestId = useRef(0);
+  const projectListRequestId = useRef(0);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [historyError, setHistoryError] = useState("");
   const [tasksError, setTasksError] = useState("");
+  const [projectsError, setProjectsError] = useState("");
 
   const updateSessionUrl = useCallback((sessionId, replace = false) => {
     const url = new URL(window.location.href);
@@ -1655,12 +1970,14 @@ export default function App() {
     sessionListRequestId.current += 1;
     historyRequestId.current += 1;
     taskListRequestId.current += 1;
+    projectListRequestId.current += 1;
     updateSessionUrl("", true);
     updateViewUrl("assistant", true);
     dispatch({ type: "SIGNED_OUT" });
     setAuthError("");
     setHistoryError("");
     setTasksError("");
+    setProjectsError("");
   }, [dispatch, updateSessionUrl, updateViewUrl]);
 
   useEffect(() => {
@@ -1725,6 +2042,27 @@ export default function App() {
       }
       dispatch({ type: "TASKS_LOADED", userId, tasks: [] });
       setTasksError(requestError.message || "Could not load your tasks.");
+    }
+  }, [auth?.token, dispatch, logout]);
+
+  const refreshProjects = useCallback(async () => {
+    if (!auth?.token) return;
+    const requestId = ++projectListRequestId.current;
+    const userId = auth.userId;
+    dispatch({ type: "PROJECTS_LOADING", userId });
+    try {
+      const projects = await apiRequest("/api/projects", auth.token);
+      if (requestId !== projectListRequestId.current) return;
+      dispatch({ type: "PROJECTS_LOADED", userId, projects });
+      setProjectsError("");
+    } catch (requestError) {
+      if (requestId !== projectListRequestId.current) return;
+      if (requestError.status === 401) {
+        logout();
+        return;
+      }
+      dispatch({ type: "PROJECTS_LOADED", userId, projects: [] });
+      setProjectsError(requestError.message || "Could not load your projects.");
     }
   }, [auth?.token, dispatch, logout]);
 
@@ -1809,6 +2147,12 @@ export default function App() {
   }, [authStatus, refreshTasks, state.tasksRefreshVersion]);
 
   useEffect(() => {
+    if (authStatus === "authenticated") {
+      refreshProjects();
+    }
+  }, [authStatus, refreshProjects, state.projectsRefreshVersion]);
+
+  useEffect(() => {
     if (
       !state.sessionsLoaded ||
       state.messagesLoading ||
@@ -1847,6 +2191,7 @@ export default function App() {
       sessionListRequestId.current += 1;
       historyRequestId.current += 1;
       taskListRequestId.current += 1;
+      projectListRequestId.current += 1;
       dispatch({
         type: "AUTHENTICATED",
         auth: {
@@ -1885,12 +2230,14 @@ export default function App() {
         key={auth.userId}
         onLogout={logout}
         onTasksChanged={refreshTasks}
+        onProjectsChanged={refreshProjects}
         onSelectSession={selectSession}
         onNewChat={cancelHistoryRequest}
         onSessionCreated={setSessionInUrl}
         onSetView={updateViewUrl}
         historyError={historyError}
         tasksError={tasksError}
+        projectsError={projectsError}
       />
     </div>
   );

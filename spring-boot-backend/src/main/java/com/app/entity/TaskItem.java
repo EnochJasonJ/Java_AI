@@ -34,6 +34,9 @@ public class TaskItem {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
+    @Column(name = "project_id", length = 36)
+    private String projectId;
+
     @Column(nullable = false, length = 255)
     private String title;
 
@@ -68,10 +71,11 @@ public class TaskItem {
             String description,
             Status status,
             Priority priority,
-            LocalDate dueDate) {
+            LocalDate dueDate,
+            String projectId) {
         this.id = UUID.randomUUID().toString();
         this.userId = userId;
-        update(title, description, status, priority, dueDate);
+        update(title, description, status, priority, dueDate, projectId);
     }
 
     public void update(
@@ -79,12 +83,14 @@ public class TaskItem {
             String description,
             Status status,
             Priority priority,
-            LocalDate dueDate) {
+            LocalDate dueDate,
+            String projectId) {
         this.title = title;
         this.description = description;
         this.status = status;
         this.priority = priority;
         this.dueDate = dueDate;
+        this.projectId = projectId;
     }
 
     public String getId() {
@@ -93,6 +99,10 @@ public class TaskItem {
 
     public Long getUserId() {
         return userId;
+    }
+
+    public String getProjectId() {
+        return projectId;
     }
 
     public String getTitle() {

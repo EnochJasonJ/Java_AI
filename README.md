@@ -54,6 +54,30 @@ mysql -h 127.0.0.1 -P 3306 -u root -p secure_genai < mysql/migrations/003_create
 
 Replace `root` with the database username configured for Spring Boot (the default is `app`). The `-p` option prompts for that account's password.
 
+Add optional project grouping to an existing database:
+
+```bash
+docker compose exec -T mysql mysql -uapp -papp-password-change-me < mysql/migrations/004_create_projects.sql
+```
+
+For a locally installed MySQL server:
+
+```bash
+mysql -h 127.0.0.1 -P 3306 -u root -p secure_genai < mysql/migrations/004_create_projects.sql
+```
+
+For databases that already have project support, add the project reference used by assistant proposals:
+
+```bash
+docker compose exec -T mysql mysql -uapp -papp-password-change-me < mysql/migrations/005_add_project_ai_actions.sql
+```
+
+For a locally installed MySQL server:
+
+```bash
+mysql -h 127.0.0.1 -P 3306 -u root -p secure_genai < mysql/migrations/005_add_project_ai_actions.sql
+```
+
 ## Start FastAPI
 
 In another terminal:
@@ -72,7 +96,7 @@ Swagger docs are available at [http://localhost:8000/docs](http://localhost:8000
 
 Task scope and model safety policies live in `fastapi-genai-service/guardrails.py`. In local development, `--reload` restarts FastAPI when Python files change; restart Spring Boot after changing its Java files.
 
-When Gemini is configured, queries are limited to 4,000 characters, generated answers to 6,000 characters, and model output to 2,048 tokens. A separate scope check receives only the query; only task-related requests proceed to answer generation with up to 30 of that authenticated account's saved tasks. Other requests are rejected with `422 Unprocessable Entity`, aren't saved to chat history, and appear in the frontend as a toast notification. Internal user and session IDs are not sent to Google, and task IDs are replaced with request-scoped references. Gemini calls use `store=false` and safety filters, with blocked requests returning a safe refusal. Do not store sensitive secrets in task descriptions. The assistant cites saved tasks for task-grounded answers.
+When Gemini is configured, queries are limited to 4,000 characters, generated answers to 6,000 characters, and model output to 2,048 tokens. A separate scope check receives only the query; only task- and project-related requests proceed to answer generation with up to 30 of that authenticated account's saved tasks and projects. Other requests are rejected with `422 Unprocessable Entity`, aren't saved to chat history, and appear in the frontend as a toast notification. Internal user and session IDs are not sent to Google, and task and project IDs are replaced with request-scoped references. Gemini calls use `store=false` and safety filters, with blocked requests returning a safe refusal. Do not store sensitive secrets in task or project descriptions. The assistant cites saved tasks for task-grounded answers.
 
 ## Start Spring Boot
 
@@ -87,11 +111,13 @@ mvn spring-boot:run
 
 The backend uses `http://localhost:8000` by default, with 5-second connect and 45-second read timeouts. Configure `GENAI_SERVICE_URL`, `GENAI_INTERNAL_SECRET`, `JWT_SECRET`, `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` through the environment for other deployments.
 
-Accounts and tasks are stored in MySQL with per-user ownership; passwords use BCrypt hashes. Registration requires a valid email address and a password of at least 12 characters. Login returns a signed JWT; `GET /api/auth/me` validates the saved JWT and returns the account profile. Password reset and email verification are not implemented. Never use the committed development secrets in production.
+Accounts, projects, and tasks are stored in MySQL with per-user ownership; passwords use BCrypt hashes. Registration requires a valid email address and a password of at least 12 characters. Login returns a signed JWT; `GET /api/auth/me` validates the saved JWT and returns the account profile. Password reset and email verification are not implemented. Never use the committed development secrets in production.
 
-The authenticated task API supports `GET /api/tasks`, `POST /api/tasks`, `PUT /api/tasks/{id}`, and `DELETE /api/tasks/{id}`. Task fields are `title`, optional `description`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `priority` (`LOW`, `MEDIUM`, `HIGH`), and optional ISO `dueDate`. The frontend Task board shows completion progress and organizes tasks into a three-column Kanban board; move tasks by dragging cards or using the status menu.
+The authenticated task API supports `GET /api/tasks`, `POST /api/tasks`, `PUT /api/tasks/{id}`, and `DELETE /api/tasks/{id}`. Task fields are `title`, optional `description`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `priority` (`LOW`, `MEDIUM`, `HIGH`), optional ISO `dueDate`, and optional `projectId`. Projects have authenticated `GET /api/projects`, `POST /api/projects`, `PUT /api/projects/{id}`, and `DELETE /api/projects/{id}` endpoints. Deleting a project leaves its tasks intact and unassigned.
 
-In chat, explicitly ask the assistant to create, update, complete, or delete a task. The assistant proposes changes but does not apply them until you confirm in the conversation. Proposals expire after 15 minutes; updates and deletions require an unambiguous saved-task match.
+The frontend Task board shows overall completion across all tasks, including unassigned tasks, and per-project progress. Tasks can be left unassigned or grouped under an optional project. The board organizes tasks into a three-column Kanban view; move tasks by dragging cards or using the status menu.
+
+In chat, explicitly ask the assistant to create, update, complete, or delete a task, create or delete a project, or assign a saved task to a project (for example, `Create a project called "Project 2" and assign "Task 2" to it`, or `Delete Project 2 and all of its tasks`). Deletion proposals are confirmed separately: deleting a project from chat deletes its assigned tasks, while deleting a project from the project UI leaves tasks saved and unassigned. Project and task assignments are only saved after confirmation. Proposals expire after 15 minutes; updates, deletions, and assignments require an unambiguous saved-record match.
 
 ## Start the React frontend
 

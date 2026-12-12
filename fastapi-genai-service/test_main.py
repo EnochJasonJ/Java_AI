@@ -14,6 +14,7 @@ def structured_output(answer, operation="NONE", **action_fields):
     task_action = {
         "operation": operation,
         "taskRef": None,
+        "projectRef": None,
         "title": None,
         "description": None,
         "status": None,
@@ -337,6 +338,194 @@ class RagEndpointTests(unittest.TestCase):
 
         self.assertEqual(response.taskAction.operation, "NONE")
         self.assertIsNone(response.taskAction.taskId)
+
+    def test_create_project_maps_optional_task_reference_without_exposing_ids(self):
+        interaction = Mock()
+        interaction.output_text = structured_output(
+            "I can create that project and assign the task.",
+            operation="CREATE_PROJECT",
+            taskRef="task-1",
+            title="Project 2",
+            description="Second project",
+        )
+        interaction.usage.total_tokens = 24
+        client = Mock()
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
+        main.gemini_client = client
+        task = main.TaskContext(
+            id="private-task-id",
+            title="Task 2",
+            status="TODO",
+            priority="MEDIUM",
+        )
+
+        response = main.rag(
+            main.PythonRagRequest(
+                sessionId="session-create-project",
+                query="Create Project 2 and assign Task 2 to it.",
+                userId=1002,
+                tasks=[task],
+            ),
+            x_internal_key="test-internal-secret",
+        )
+
+        self.assertEqual(response.taskAction.operation, "CREATE_PROJECT")
+        self.assertEqual(response.taskAction.taskId, "private-task-id")
+        self.assertIsNone(response.taskAction.projectId)
+        prompt = client.interactions.create.call_args_list[1].kwargs["input"]
+        self.assertNotIn("private-task-id", prompt)
+
+    def test_generated_answer_does_not_expose_opaque_record_references(self):
+        interaction = Mock()
+        interaction.output_text = structured_output(
+            "I found Task 2 (task-1) and Project 2 (project-1).",
+        )
+        interaction.usage.total_tokens = 20
+        client = Mock()
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
+        main.gemini_client = client
+
+        response = main.rag(
+            main.PythonRagRequest(
+                sessionId="session-redacted-refs",
+                query="Summarize my project and task.",
+                userId=1002,
+                tasks=[
+                    main.TaskContext(
+                        id="private-task-id",
+                        title="Task 2",
+                        status="TODO",
+                        priority="MEDIUM",
+                    )
+                ],
+                projects=[
+                    main.ProjectContext(
+                        id="private-project-id",
+                        projectRef="project-1",
+                        name="Project 2",
+                    )
+                ],
+            ),
+            x_internal_key="test-internal-secret",
+        )
+
+        self.assertNotIn("task-1", response.answer)
+        self.assertNotIn("project-1", response.answer)
+        self.assertEqual(response.answer, "I found Task 2 and Project 2.")
+
+    def test_assign_project_maps_opaque_task_and_project_references(self):
+        interaction = Mock()
+        interaction.output_text = structured_output(
+            "I can assign that task.",
+            operation="ASSIGN_PROJECT",
+            taskRef="task-1",
+            projectRef="project-1",
+        )
+        interaction.usage.total_tokens = 24
+        client = Mock()
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
+        main.gemini_client = client
+        task = main.TaskContext(
+            id="private-task-id",
+            title="Task 2",
+            status="TODO",
+            priority="MEDIUM",
+        )
+        project = main.ProjectContext(
+            id="private-project-id",
+            projectRef="project-1",
+            name="Project 2",
+        )
+
+        response = main.rag(
+            main.PythonRagRequest(
+                sessionId="session-assign-project",
+                query="Map Task 2 to Project 2.",
+                userId=1002,
+                tasks=[task],
+                projects=[project],
+            ),
+            x_internal_key="test-internal-secret",
+        )
+
+        self.assertEqual(response.taskAction.operation, "ASSIGN_PROJECT")
+        self.assertEqual(response.taskAction.taskId, "private-task-id")
+        self.assertEqual(response.taskAction.projectId, "private-project-id")
+        prompt = client.interactions.create.call_args_list[1].kwargs["input"]
+        self.assertIn('"projectRef": "project-1"', prompt)
+        self.assertIn('"name": "Project 2"', prompt)
+        self.assertNotIn("private-project-id", prompt)
+        self.assertNotIn("private-task-id", prompt)
+
+    def test_assign_project_with_unknown_project_reference_is_discarded(self):
+        interaction = Mock()
+        interaction.output_text = structured_output(
+            "I can assign that task.",
+            operation="ASSIGN_PROJECT",
+            taskRef="task-1",
+            projectRef="project-99",
+        )
+        interaction.usage.total_tokens = 24
+        client = Mock()
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
+        main.gemini_client = client
+        task = main.TaskContext(
+            id="private-task-id",
+            title="Task 2",
+            status="TODO",
+            priority="MEDIUM",
+        )
+        project = main.ProjectContext(
+            id="private-project-id",
+            projectRef="project-1",
+            name="Project 2",
+        )
+
+        response = main.rag(
+            main.PythonRagRequest(
+                sessionId="session-unknown-project",
+                query="Map Task 2 to Project 2.",
+                userId=1002,
+                tasks=[task],
+                projects=[project],
+            ),
+            x_internal_key="test-internal-secret",
+        )
+
+        self.assertEqual(response.taskAction.operation, "NONE")
+        self.assertIsNone(response.taskAction.projectId)
+
+    def test_delete_project_maps_opaque_project_reference(self):
+        interaction = Mock()
+        interaction.output_text = structured_output(
+            "I can delete that project.",
+            operation="DELETE_PROJECT",
+            projectRef="project-1",
+        )
+        interaction.usage.total_tokens = 20
+        client = Mock()
+        client.interactions.create.side_effect = [scope_interaction(True), interaction]
+        main.gemini_client = client
+        project = main.ProjectContext(
+            id="private-project-id",
+            projectRef="project-1",
+            name="Project 2",
+        )
+
+        response = main.rag(
+            main.PythonRagRequest(
+                sessionId="session-delete-project",
+                query="Delete Project 2.",
+                userId=1002,
+                projects=[project],
+            ),
+            x_internal_key="test-internal-secret",
+        )
+
+        self.assertEqual(response.taskAction.operation, "DELETE_PROJECT")
+        self.assertEqual(response.taskAction.projectId, "private-project-id")
+        prompt = client.interactions.create.call_args_list[1].kwargs["input"]
+        self.assertNotIn("private-project-id", prompt)
 
     def test_safety_block_returns_a_safe_refusal_without_task_action(self):
         client = Mock()

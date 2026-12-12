@@ -21,7 +21,9 @@ class GenAiDtosTest {
                 null,
                 "TODO",
                 "HIGH",
-                "2026-12-11");
+                "2026-12-11",
+                null,
+                null);
 
         String dueDate = mapper.readTree(mapper.writeValueAsString(task))
                 .path("dueDate")

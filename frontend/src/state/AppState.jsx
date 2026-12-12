@@ -58,6 +58,9 @@ function createInitialState() {
     tasks: [],
     tasksLoaded: false,
     tasksRefreshVersion: 0,
+    projects: [],
+    projectsLoaded: false,
+    projectsRefreshVersion: 0,
   };
 }
 
@@ -79,6 +82,9 @@ function reducer(state, action) {
         tasks: [],
         tasksLoaded: false,
         tasksRefreshVersion: 0,
+        projects: [],
+        projectsLoaded: false,
+        projectsRefreshVersion: 0,
       };
     case "AUTH_VALIDATED":
       return {
@@ -104,6 +110,9 @@ function reducer(state, action) {
         tasks: [],
         tasksLoaded: false,
         tasksRefreshVersion: 0,
+        projects: [],
+        projectsLoaded: false,
+        projectsRefreshVersion: 0,
       };
     case "VIEW_CHANGED":
       return { ...state, activeView: action.view };
@@ -227,6 +236,33 @@ function reducer(state, action) {
       return {
         ...state,
         tasks: state.tasks.filter((task) => task.id !== action.taskId),
+        tasksRefreshVersion: state.tasksRefreshVersion + 1,
+      };
+    case "PROJECTS_LOADING":
+      if (state.auth?.userId !== action.userId) return state;
+      return { ...state, projectsLoaded: false };
+    case "PROJECTS_LOADED":
+      if (state.auth?.userId !== action.userId) return state;
+      return { ...state, projects: action.projects, projectsLoaded: true };
+    case "PROJECT_SAVED":
+      if (state.auth?.userId !== action.userId) return state;
+      return {
+        ...state,
+        projects: [
+          action.project,
+          ...state.projects.filter((project) => project.id !== action.project.id),
+        ],
+        projectsRefreshVersion: state.projectsRefreshVersion + 1,
+      };
+    case "PROJECT_REMOVED":
+      if (state.auth?.userId !== action.userId) return state;
+      return {
+        ...state,
+        projects: state.projects.filter((project) => project.id !== action.projectId),
+        tasks: state.tasks.map((task) =>
+          task.projectId === action.projectId ? { ...task, projectId: null } : task,
+        ),
+        projectsRefreshVersion: state.projectsRefreshVersion + 1,
         tasksRefreshVersion: state.tasksRefreshVersion + 1,
       };
     default:

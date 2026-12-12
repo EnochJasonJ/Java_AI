@@ -3,7 +3,9 @@ package com.app.service;
 import com.app.dto.GenAiDtos.TaskResponse;
 import com.app.dto.GenAiDtos.TaskActionDto;
 import com.app.dto.GenAiDtos.TaskWriteRequest;
+import com.app.entity.ProjectItem;
 import com.app.entity.TaskItem;
+import com.app.repository.ProjectRepository;
 import com.app.repository.TaskRepository;
 import java.time.LocalDate;
 import java.util.List;
@@ -17,9 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class TaskService {
     private final TaskRepository taskRepository;
+    private final ProjectRepository projectRepository;
 
-    public TaskService(TaskRepository taskRepository) {
+    public TaskService(TaskRepository taskRepository, ProjectRepository projectRepository) {
         this.taskRepository = taskRepository;
+        this.projectRepository = projectRepository;
     }
 
     @Transactional(readOnly = true)
@@ -31,13 +35,15 @@ public class TaskService {
 
     @Transactional
     public TaskResponse createTask(TaskWriteRequest request) {
+        Long userId = authenticatedUserId();
         TaskItem task = new TaskItem(
-                authenticatedUserId(),
+                userId,
                 request.title(),
                 request.description(),
                 request.status(),
                 request.priority(),
-                request.dueDate());
+                request.dueDate(),
+                resolveProjectId(request.projectId(), userId));
         return toResponse(taskRepository.save(task));
     }
 
@@ -51,7 +57,8 @@ public class TaskService {
                 description,
                 action.status() == null ? TaskItem.Status.TODO : action.status(),
                 action.priority() == null ? TaskItem.Priority.MEDIUM : action.priority(),
-                action.dueDate());
+                action.dueDate(),
+                null);
         return toResponse(taskRepository.save(task));
     }
 
@@ -70,7 +77,24 @@ public class TaskService {
                 ? null
                 : action.dueDate() == null ? task.getDueDate() : action.dueDate();
 
-        task.update(title, description, taskStatus, priority, dueDate);
+        task.update(title, description, taskStatus, priority, dueDate, task.getProjectId());
+        return toResponse(taskRepository.save(task));
+    }
+
+    @Transactional
+    public TaskResponse assignTaskToProject(String taskId, String projectId) {
+        Long userId = authenticatedUserId();
+        if (projectId == null || projectId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found.");
+        }
+        TaskItem task = findOwnedTask(taskId);
+        task.update(
+                task.getTitle(),
+                task.getDescription(),
+                task.getStatus(),
+                task.getPriority(),
+                task.getDueDate(),
+                resolveProjectId(projectId, userId));
         return toResponse(taskRepository.save(task));
     }
 
@@ -84,13 +108,15 @@ public class TaskService {
 
     @Transactional
     public TaskResponse updateTask(String taskId, TaskWriteRequest request) {
+        Long userId = authenticatedUserId();
         TaskItem task = findOwnedTask(taskId);
         task.update(
                 request.title(),
                 request.description(),
                 request.status(),
                 request.priority(),
-                request.dueDate());
+                request.dueDate(),
+                resolveProjectId(request.projectId(), userId));
         return toResponse(taskRepository.save(task));
     }
 
@@ -102,6 +128,15 @@ public class TaskService {
     private TaskItem findOwnedTask(String taskId) {
         return taskRepository.findByIdAndUserId(taskId, authenticatedUserId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found."));
+    }
+
+    private String resolveProjectId(String projectId, Long userId) {
+        if (projectId == null || projectId.isBlank()) {
+            return null;
+        }
+        ProjectItem project = projectRepository.findByIdAndUserId(projectId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found."));
+        return project.getId();
     }
 
     private Long authenticatedUserId() {
@@ -138,6 +173,7 @@ public class TaskService {
                 task.getStatus().name(),
                 task.getPriority().name(),
                 task.getDueDate(),
+                task.getProjectId(),
                 task.getCreatedAt(),
                 task.getUpdatedAt());
     }

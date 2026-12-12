@@ -11,4 +11,6 @@ public interface TaskRepository extends JpaRepository<TaskItem, String> {
     List<TaskItem> findTop31ByUserIdOrderByUpdatedAtDesc(Long userId);
 
     Optional<TaskItem> findByIdAndUserId(String id, Long userId);
+
+    List<TaskItem> findAllByProjectIdAndUserId(String projectId, Long userId);
 }

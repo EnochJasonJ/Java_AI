@@ -18,7 +18,9 @@ public final class GenAiDtos {
             String query,
             Long userId,
             List<TaskContextDto> tasks,
-            boolean tasksTruncated) {
+            boolean tasksTruncated,
+            List<ProjectContextDto> projects,
+            boolean projectsTruncated) {
     }
 
     public record TaskContextDto(
@@ -27,7 +29,12 @@ public final class GenAiDtos {
             String description,
             String status,
             String priority,
-            String dueDate) {
+            String dueDate,
+            String projectRef,
+            String projectName) {
+    }
+
+    public record ProjectContextDto(String id, String projectRef, String name, String description) {
     }
 
     public record CitationDto(String source, String snippet) {
@@ -44,7 +51,10 @@ public final class GenAiDtos {
         NONE,
         CREATE,
         UPDATE,
-        DELETE
+        DELETE,
+        CREATE_PROJECT,
+        ASSIGN_PROJECT,
+        DELETE_PROJECT
     }
 
     public record TaskActionDto(
@@ -56,7 +66,30 @@ public final class GenAiDtos {
             TaskItem.Priority priority,
             LocalDate dueDate,
             boolean clearDescription,
-            boolean clearDueDate) {
+            boolean clearDueDate,
+            String projectId) {
+        public TaskActionDto(
+                TaskActionOperation operation,
+                String taskId,
+                String title,
+                String description,
+                TaskItem.Status status,
+                TaskItem.Priority priority,
+                LocalDate dueDate,
+                boolean clearDescription,
+                boolean clearDueDate) {
+            this(
+                    operation,
+                    taskId,
+                    title,
+                    description,
+                    status,
+                    priority,
+                    dueDate,
+                    clearDescription,
+                    clearDueDate,
+                    null);
+        }
     }
 
     public record ChatQueryRequest(String sessionId, @NotBlank @Size(max = 4000) String query) {
@@ -82,10 +115,11 @@ public final class GenAiDtos {
             LocalDate dueDate,
             boolean clearDescription,
             boolean clearDueDate,
+            String projectId,
             Instant expiresAt) {
     }
 
-    public record ChatActionResolutionResponse(String answer, boolean tasksChanged) {
+    public record ChatActionResolutionResponse(String answer, boolean tasksChanged, boolean projectsChanged) {
     }
 
     public record RegisterRequest(
@@ -143,7 +177,8 @@ public final class GenAiDtos {
             @Size(max = 5000) String description,
             @NotNull TaskItem.Status status,
             @NotNull TaskItem.Priority priority,
-            LocalDate dueDate) {
+            LocalDate dueDate,
+            @Size(max = 36) String projectId) {
         public TaskWriteRequest {
             if (title != null) {
                 title = title.strip();
@@ -154,6 +189,27 @@ public final class GenAiDtos {
         }
     }
 
+    public record ProjectWriteRequest(
+            @NotBlank @Size(max = 120) String name,
+            @Size(max = 2000) String description) {
+        public ProjectWriteRequest {
+            if (name != null) {
+                name = name.strip();
+            }
+            if (description != null) {
+                description = description.strip();
+            }
+        }
+    }
+
+    public record ProjectResponse(
+            String id,
+            String name,
+            String description,
+            Instant createdAt,
+            Instant updatedAt) {
+    }
+
     public record TaskResponse(
             String id,
             String title,
@@ -161,6 +217,7 @@ public final class GenAiDtos {
             String status,
             String priority,
             LocalDate dueDate,
+            String projectId,
             Instant createdAt,
             Instant updatedAt) {
     }

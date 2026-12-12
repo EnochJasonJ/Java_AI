@@ -48,6 +48,9 @@ class AiChatHistoryTest {
     private TaskService taskService;
 
     @Mock
+    private ProjectService projectService;
+
+    @Mock
     private AiRateLimiter aiRateLimiter;
 
     @Mock
@@ -121,6 +124,7 @@ class AiChatHistoryTest {
                 pendingActionRepository,
                 taskRepository,
                 taskService,
+                projectService,
                 aiRateLimiter,
                 genAiRestClient,
                 new ObjectMapper());

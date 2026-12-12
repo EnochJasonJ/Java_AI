@@ -14,9 +14,24 @@ CREATE TABLE IF NOT EXISTS users (
     UNIQUE KEY uk_users_email (email)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS projects (
+    id VARCHAR(36) NOT NULL,
+    user_id BIGINT NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    description TEXT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    INDEX idx_projects_user_updated_at (user_id, updated_at),
+    CONSTRAINT fk_projects_user
+        FOREIGN KEY (user_id) REFERENCES users (id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS tasks (
     id VARCHAR(36) NOT NULL,
     user_id BIGINT NOT NULL,
+    project_id VARCHAR(36) NULL,
     title VARCHAR(255) NOT NULL,
     description TEXT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'TODO',
@@ -27,9 +42,13 @@ CREATE TABLE IF NOT EXISTS tasks (
     PRIMARY KEY (id),
     INDEX idx_tasks_user_status_due_date (user_id, status, due_date),
     INDEX idx_tasks_user_updated_at (user_id, updated_at),
+    INDEX idx_tasks_user_project_status (user_id, project_id, status),
     CONSTRAINT fk_tasks_user
         FOREIGN KEY (user_id) REFERENCES users (id)
-        ON DELETE CASCADE
+        ON DELETE CASCADE,
+    CONSTRAINT fk_tasks_project
+        FOREIGN KEY (project_id) REFERENCES projects (id)
+        ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS ai_chat_sessions (
@@ -67,6 +86,7 @@ CREATE TABLE IF NOT EXISTS ai_pending_actions (
     operation_type VARCHAR(16) NOT NULL,
     task_id VARCHAR(36) NULL,
     task_title VARCHAR(255) NULL,
+    project_id VARCHAR(36) NULL,
     title VARCHAR(255) NULL,
     description TEXT NULL,
     task_status VARCHAR(20) NULL,
@@ -87,5 +107,8 @@ CREATE TABLE IF NOT EXISTS ai_pending_actions (
         ON DELETE CASCADE,
     CONSTRAINT fk_ai_pending_actions_session
         FOREIGN KEY (session_id) REFERENCES ai_chat_sessions (id)
-        ON DELETE CASCADE
+        ON DELETE CASCADE,
+    CONSTRAINT fk_ai_pending_actions_project
+        FOREIGN KEY (project_id) REFERENCES projects (id)
+        ON DELETE SET NULL
 ) ENGINE=InnoDB;

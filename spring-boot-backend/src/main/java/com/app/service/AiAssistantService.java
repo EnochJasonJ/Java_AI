@@ -8,6 +8,9 @@ import com.app.dto.GenAiDtos.ChatQueryResponse;
 import com.app.dto.GenAiDtos.ChatSessionSummary;
 import com.app.dto.GenAiDtos.CitationDto;
 import com.app.dto.GenAiDtos.PendingTaskActionDto;
+import com.app.dto.GenAiDtos.ProjectContextDto;
+import com.app.dto.GenAiDtos.ProjectResponse;
+import com.app.dto.GenAiDtos.ProjectWriteRequest;
 import com.app.dto.GenAiDtos.TaskActionDto;
 import com.app.dto.GenAiDtos.TaskActionOperation;
 import com.app.dto.GenAiDtos.PythonRagRequest;
@@ -29,8 +32,11 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -47,12 +53,22 @@ public class AiAssistantService {
     private static final int MAX_RESPONSE_CHARACTERS = 6000;
     private static final int MAX_CITATIONS = 30;
     private static final Pattern TASK_COMMAND_START = Pattern.compile(
-            "^\\s*(?:(?:please|can you|could you|would you|will you|i want to|i need you to)\\s+)*"
-                    + "(create|add|make|schedule|update|edit|change|rename|set|move|reschedule|"
-                    + "mark|complete|finish|delete|remove)\\b",
+            "(?:^|[.!?]\\s+)\\s*(?:(?:please|can you|could you|would you|will you|i want to|i need you to)\\s+)*"
+                    + "(create|add|make|schedule|update|edit|change|rename|set|move|map|assign|link|"
+                    + "reschedule|mark|complete|finish|delete|remove)\\b",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern TASK_REFERENCE = Pattern.compile(
             "\\b(?:task|tasks|todo|to-do)\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern PROJECT_REFERENCE = Pattern.compile("\\bprojects?\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PROJECT_ASSIGNMENT_COMMAND = Pattern.compile(
+            "\\b(?:assign|map|move|add|put|link)\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern PROJECT_DELETION_COMMAND = Pattern.compile(
+            "\\b(?:delete|remove|archive)\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern PROJECT_NAME = Pattern.compile(
+            "\\bprojects?\\s+(?:called|named)\\s+(.+?)(?=\\s+and\\s+(?:assign|map|move)\\b|[.!?]|$)",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern TASK_PRONOUN = Pattern.compile(
             "\\b(?:it|that one|this one)\\b",
@@ -64,6 +80,7 @@ public class AiAssistantService {
     private final AiPendingActionRepository pendingActionRepository;
     private final TaskRepository taskRepository;
     private final TaskService taskService;
+    private final ProjectService projectService;
     private final AiRateLimiter aiRateLimiter;
     private final RestClient genAiRestClient;
     private final ObjectMapper objectMapper;
@@ -74,6 +91,7 @@ public class AiAssistantService {
             AiPendingActionRepository pendingActionRepository,
             TaskRepository taskRepository,
             TaskService taskService,
+            ProjectService projectService,
             AiRateLimiter aiRateLimiter,
             RestClient genAiRestClient,
             ObjectMapper objectMapper) {
@@ -82,6 +100,7 @@ public class AiAssistantService {
         this.pendingActionRepository = pendingActionRepository;
         this.taskRepository = taskRepository;
         this.taskService = taskService;
+        this.projectService = projectService;
         this.aiRateLimiter = aiRateLimiter;
         this.genAiRestClient = genAiRestClient;
         this.objectMapper = objectMapper;
@@ -106,13 +125,38 @@ public class AiAssistantService {
         List<TaskItem> availableTasks = recentTasks.stream()
                 .limit(30)
                 .toList();
+        List<ProjectResponse> recentProjects = projectService.listProjectsForAssistant();
+        boolean projectsTruncated = recentProjects.size() > 30;
+        List<ProjectResponse> availableProjects = recentProjects.stream()
+                .limit(30)
+                .toList();
+        Map<String, String> projectRefsById = new HashMap<>();
+        Map<String, String> projectNamesById = new HashMap<>();
+        List<ProjectContextDto> projects = new ArrayList<>();
+        for (int index = 0; index < availableProjects.size(); index++) {
+            ProjectResponse project = availableProjects.get(index);
+            String projectRef = "project-" + (index + 1);
+            projectRefsById.put(project.id(), projectRef);
+            projectNamesById.put(project.id(), project.name());
+            String description = project.description();
+            if (description != null && description.length() > 2000) {
+                description = description.substring(0, 2000);
+            }
+            projects.add(new ProjectContextDto(project.id(), projectRef, project.name(), description));
+        }
         List<TaskContextDto> tasks = availableTasks.stream()
-                .map(AiAssistantService::toTaskContext)
+                .map(task -> toTaskContext(task, projectRefsById, projectNamesById))
                 .toList();
         PythonRagResponse response = genAiRestClient.post()
                 .uri("/ai/rag")
                 .body(new PythonRagRequest(
-                        session.getId(), request.query(), userId, tasks, tasksTruncated))
+                        session.getId(),
+                        request.query(),
+                        userId,
+                        tasks,
+                        tasksTruncated,
+                        projects,
+                        projectsTruncated))
                 .retrieve()
                 .body(PythonRagResponse.class);
         validateGenAiResponse(response);
@@ -128,13 +172,23 @@ public class AiAssistantService {
 
         List<CitationDto> citations = response.citations() == null ? List.of() : response.citations();
         String answer = response.answer();
-        ActionResult actionResult = proposeTaskAction(
-                response.taskAction(),
+        ActionResult actionResult = proposeExplicitProjectAction(
                 request.query(),
                 availableTasks,
+                availableProjects,
                 citations,
                 session.getId(),
                 userId);
+        if (actionResult == null) {
+            actionResult = proposeTaskAction(
+                    response.taskAction(),
+                    request.query(),
+                    availableTasks,
+                    availableProjects,
+                    citations,
+                    session.getId(),
+                    userId);
+        }
         if (actionResult != null) {
             answer = actionResult.answer();
             if (actionResult.citations() != null) {
@@ -178,10 +232,19 @@ public class AiAssistantService {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GenAI service returned invalid response data.");
         }
         TaskActionDto action = response.taskAction();
-        if (action != null
-                && ((action.taskId() != null && action.taskId().length() > 36)
-                        || (action.title() != null && action.title().length() > 255)
-                        || (action.description() != null && action.description().length() > 5000))) {
+        if (action == null) {
+            return;
+        }
+        boolean invalidProjectProposal = action.operation() == TaskActionOperation.CREATE_PROJECT
+                && (action.title() == null
+                        || action.title().isBlank()
+                        || action.title().length() > 120
+                        || (action.description() != null && action.description().length() > 2000));
+        if ((action.taskId() != null && action.taskId().length() > 36)
+                || (action.projectId() != null && action.projectId().length() > 36)
+                || (action.title() != null && action.title().length() > 255)
+                || (action.description() != null && action.description().length() > 5000)
+                || invalidProjectProposal) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GenAI service returned an invalid task proposal.");
         }
     }
@@ -245,26 +308,62 @@ public class AiAssistantService {
 
         String answer;
         boolean tasksChanged;
+        boolean projectsChanged;
         if (confirm) {
-            TaskResponse result = switch (action.getOperation()) {
-                case CREATE -> taskService.createTaskFromAssistant(action.toTaskAction());
-                case UPDATE -> taskService.updateTaskFromAssistant(action.toTaskAction());
-                case DELETE -> taskService.deleteTaskFromAssistant(action.toTaskAction().taskId());
+            switch (action.getOperation()) {
+                case CREATE -> {
+                    TaskResponse result = taskService.createTaskFromAssistant(action.toTaskAction());
+                    answer = "Created task “" + result.title() + "”.";
+                }
+                case UPDATE -> {
+                    TaskResponse result = taskService.updateTaskFromAssistant(action.toTaskAction());
+                    answer = "Updated task “" + result.title() + "”.";
+                }
+                case DELETE -> {
+                    TaskResponse result = taskService.deleteTaskFromAssistant(action.toTaskAction().taskId());
+                    answer = "Deleted task “" + result.title() + "”.";
+                }
+                case CREATE_PROJECT -> {
+                    ProjectResponse project = projectService.createProject(new ProjectWriteRequest(
+                            action.getTitle(), action.getDescription()));
+                    if (action.getTaskId() == null) {
+                        answer = "Created project “" + project.name() + "”.";
+                    } else {
+                        TaskResponse task = taskService.assignTaskToProject(action.getTaskId(), project.id());
+                        answer = "Created project “" + project.name() + "” and assigned task “"
+                                + task.title() + "” to it.";
+                    }
+                }
+                case ASSIGN_PROJECT -> {
+                    TaskResponse task = taskService.assignTaskToProject(action.getTaskId(), action.getProjectId());
+                    answer = "Assigned task “" + task.title() + "” to project “" + action.getTitle() + "”.";
+                }
+                case DELETE_PROJECT -> {
+                    int deletedTasks = projectService.deleteProjectAndTasks(action.getProjectId());
+                    answer = "Deleted project “" + action.getTitle()
+                            + "” and deleted " + deletedTasks + " "
+                            + (deletedTasks == 1 ? "assigned task" : "assigned tasks") + ".";
+                }
                 case NONE -> throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "Pending task action is invalid.");
-            };
+                default -> throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Pending task action is invalid.");
+            }
             action.confirm();
-            answer = switch (action.getOperation()) {
-                case CREATE -> "Created task “" + result.title() + "”.";
-                case UPDATE -> "Updated task “" + result.title() + "”.";
-                case DELETE -> "Deleted task “" + result.title() + "”.";
-                case NONE -> throw new IllegalStateException("A pending task action cannot have operation NONE.");
+            tasksChanged = switch (action.getOperation()) {
+                case CREATE, UPDATE, DELETE -> true;
+                case CREATE_PROJECT -> action.getTaskId() != null;
+                case ASSIGN_PROJECT -> true;
+                case DELETE_PROJECT -> true;
+                case NONE -> false;
             };
-            tasksChanged = true;
+            projectsChanged = action.getOperation() == TaskActionOperation.CREATE_PROJECT
+                    || action.getOperation() == TaskActionOperation.DELETE_PROJECT;
         } else {
             action.cancel();
             answer = "Cancelled the proposed task change.";
             tasksChanged = false;
+            projectsChanged = false;
         }
 
         pendingActionRepository.save(action);
@@ -276,7 +375,7 @@ public class AiAssistantService {
                 answer,
                 serializeCitations(List.of()),
                 0));
-        return new ChatActionResolutionResponse(answer, tasksChanged);
+        return new ChatActionResolutionResponse(answer, tasksChanged, projectsChanged);
     }
 
     private Long authenticatedUserId() {
@@ -292,7 +391,10 @@ public class AiAssistantService {
         return normalized.length() > 255 ? normalized.substring(0, 252) + "..." : normalized;
     }
 
-    private static TaskContextDto toTaskContext(TaskItem task) {
+    private static TaskContextDto toTaskContext(
+            TaskItem task,
+            Map<String, String> projectRefsById,
+            Map<String, String> projectNamesById) {
         String description = task.getDescription();
         if (description != null && description.length() > 1000) {
             description = description.substring(0, 1000);
@@ -303,13 +405,157 @@ public class AiAssistantService {
                 description,
                 task.getStatus().name(),
                 task.getPriority().name(),
-                task.getDueDate() == null ? null : task.getDueDate().toString());
+                task.getDueDate() == null ? null : task.getDueDate().toString(),
+                projectRefsById.get(task.getProjectId()),
+                projectNamesById.get(task.getProjectId()));
+    }
+
+    private ActionResult proposeExplicitProjectAction(
+            String query,
+            List<TaskItem> availableTasks,
+            List<ProjectResponse> availableProjects,
+            List<CitationDto> citations,
+            String sessionId,
+            Long userId) {
+        if (isExplicitTaskAction(query, TaskActionOperation.DELETE_PROJECT)) {
+            String projectName = extractProjectName(query);
+            List<ProjectResponse> matchingProjects = availableProjects.stream()
+                    .filter(project -> projectName != null
+                            ? project.name().equalsIgnoreCase(projectName)
+                            : query.toLowerCase(Locale.ROOT)
+                                    .contains(project.name().toLowerCase(Locale.ROOT)))
+                    .toList();
+            if (matchingProjects.size() != 1) {
+                return new ActionResult(
+                        "I couldn't identify one saved project to delete. Try again with the project's exact name.",
+                        citations,
+                        null);
+            }
+            ProjectResponse project = matchingProjects.get(0);
+            TaskActionDto action = new TaskActionDto(
+                    TaskActionOperation.DELETE_PROJECT,
+                    null,
+                    project.name(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    false,
+                    project.id());
+            return proposeTaskAction(
+                    action, query, availableTasks, availableProjects, citations, sessionId, userId);
+        }
+
+        if (isExplicitTaskAction(query, TaskActionOperation.CREATE_PROJECT)) {
+            String projectName = extractProjectName(query);
+            if (projectName == null) {
+                return new ActionResult(
+                        "Tell me the new project's name, for example: “Create a project called Project 2.”",
+                        citations,
+                        null);
+            }
+            boolean alreadyExists = availableProjects.stream()
+                    .anyMatch(project -> project.name().equalsIgnoreCase(projectName));
+            if (alreadyExists) {
+                return new ActionResult(
+                        "A project named “" + projectName
+                                + "” already exists. Ask me to assign the task to that project instead.",
+                        citations,
+                        null);
+            }
+
+            TaskItem targetTask = null;
+            if (isExplicitProjectAssignment(query)) {
+                targetTask = findTaskMentionedInQuery(query, availableTasks);
+                if (targetTask == null) {
+                    return new ActionResult(
+                            "I couldn't identify one saved task to add to that project. Try again with the task's exact title.",
+                            citations,
+                            null);
+                }
+            }
+            TaskActionDto action = new TaskActionDto(
+                    TaskActionOperation.CREATE_PROJECT,
+                    targetTask == null ? null : targetTask.getId(),
+                    projectName,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    false);
+            return proposeTaskAction(
+                    action, query, availableTasks, availableProjects, citations, sessionId, userId);
+        }
+
+        if (isExplicitTaskAction(query, TaskActionOperation.ASSIGN_PROJECT)) {
+            TaskItem targetTask = findTaskMentionedInQuery(query, availableTasks);
+            if (targetTask == null) {
+                return new ActionResult(
+                        "I couldn't identify one saved task to assign. Try again with the task's exact title.",
+                        citations,
+                        null);
+            }
+            List<ProjectResponse> matchingProjects = availableProjects.stream()
+                    .filter(project -> query.toLowerCase(Locale.ROOT)
+                            .contains(project.name().toLowerCase(Locale.ROOT)))
+                    .toList();
+            if (matchingProjects.size() != 1) {
+                return new ActionResult(
+                        "I couldn't identify one saved project. Try again with the project's exact name.",
+                        citations,
+                        null);
+            }
+            ProjectResponse project = matchingProjects.get(0);
+            TaskActionDto action = new TaskActionDto(
+                    TaskActionOperation.ASSIGN_PROJECT,
+                    targetTask.getId(),
+                    project.name(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    false,
+                    project.id());
+            return proposeTaskAction(
+                    action, query, availableTasks, availableProjects, citations, sessionId, userId);
+        }
+        return null;
+    }
+
+    private static String extractProjectName(String query) {
+        Matcher matcher = PROJECT_NAME.matcher(query);
+        if (!matcher.find()) {
+            return null;
+        }
+        String name = matcher.group(1).strip();
+        if (name.length() >= 2) {
+            char first = name.charAt(0);
+            char last = name.charAt(name.length() - 1);
+            if ((first == '"' && last == '"')
+                    || (first == '\'' && last == '\'')
+                    || (first == '“' && last == '”')) {
+                name = name.substring(1, name.length() - 1).strip();
+            }
+        }
+        return name.isBlank() || name.length() > 120 ? null : name;
+    }
+
+    private static TaskItem findTaskMentionedInQuery(String query, List<TaskItem> availableTasks) {
+        String normalizedQuery = query.toLowerCase(Locale.ROOT);
+        List<TaskItem> matches = availableTasks.stream()
+                .filter(task -> normalizedQuery.contains(task.getTitle().toLowerCase(Locale.ROOT)))
+                .toList();
+        return matches.size() == 1 ? matches.get(0) : null;
     }
 
     private ActionResult proposeTaskAction(
             TaskActionDto action,
             String query,
             List<TaskItem> availableTasks,
+            List<ProjectResponse> availableProjects,
             List<CitationDto> citations,
             String sessionId,
             Long userId) {
@@ -325,6 +571,70 @@ public class AiAssistantService {
             case CREATE -> {
                 if (action.title() == null || action.title().isBlank()) {
                     return new ActionResult("Please include a title so I can create the task.", List.of(), null);
+                }
+            }
+            case CREATE_PROJECT -> {
+                boolean assignmentRequested = isExplicitProjectAssignment(query);
+                if (assignmentRequested) {
+                    targetTask = findAvailableTask(action.taskId(), query, availableTasks);
+                    if (targetTask == null) {
+                        return new ActionResult(
+                                "I couldn't identify the task to add to that project. Check My tasks and try again with its title.",
+                                List.of(),
+                                null);
+                    }
+                }
+                action = new TaskActionDto(
+                        TaskActionOperation.CREATE_PROJECT,
+                        targetTask == null ? null : targetTask.getId(),
+                        action.title(),
+                        action.description(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false);
+            }
+            case ASSIGN_PROJECT -> {
+                targetTask = findAvailableTask(action.taskId(), query, availableTasks);
+                if (targetTask == null) {
+                    return new ActionResult(
+                            "I couldn't identify that task in your saved task list. Check My tasks and try again with its title.",
+                            List.of(),
+                            null);
+                }
+                String requestedProjectId = action.projectId();
+                ProjectResponse targetProject = availableProjects.stream()
+                        .filter(project -> project.id().equals(requestedProjectId))
+                        .findFirst()
+                        .orElse(null);
+                if (targetProject == null) {
+                    return new ActionResult(
+                            "I couldn't identify that project in your saved projects. Check your projects and try again with its name.",
+                            List.of(),
+                            null);
+                }
+                action = new TaskActionDto(
+                        TaskActionOperation.ASSIGN_PROJECT,
+                        targetTask.getId(),
+                        targetProject.name(),
+                        null,
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        targetProject.id());
+            }
+            case DELETE_PROJECT -> {
+                if (action.projectId() == null
+                        || action.projectId().isBlank()
+                        || action.title() == null
+                        || action.title().isBlank()) {
+                    return new ActionResult(
+                            "I couldn't identify that project. Try again with the project’s exact name.",
+                            List.of(),
+                            null);
                 }
             }
             case UPDATE, DELETE -> {
@@ -369,6 +679,17 @@ public class AiAssistantService {
                     + "”. Review and confirm the card below within 15 minutes to save them.";
             case DELETE -> "Proposed deleting task “" + subject
                     + "”. This cannot be undone; confirm the card below within 15 minutes to delete it.";
+            case CREATE_PROJECT -> targetTask == null
+                    ? "Proposed creating project “" + action.title()
+                            + "”. Confirm the card below within 15 minutes to save it."
+                    : "Proposed creating project “" + action.title() + "” and assigning task “"
+                            + targetTask.getTitle()
+                            + "” to it. Confirm the card below within 15 minutes to save the changes.";
+            case ASSIGN_PROJECT -> "Proposed assigning task “" + targetTask.getTitle()
+                    + "” to project “" + action.title()
+                    + "”. Confirm the card below within 15 minutes to save the change.";
+            case DELETE_PROJECT -> "Proposed deleting project “" + action.title()
+                    + "” and all tasks assigned to it. This cannot be undone. Confirm the card below within 15 minutes.";
             case NONE -> throw new IllegalStateException("A pending task action cannot have operation NONE.");
         };
         return new ActionResult(answer, citations, toPendingTaskAction(pendingAction));
@@ -394,21 +715,33 @@ public class AiAssistantService {
 
     static boolean isExplicitTaskAction(String query, TaskActionOperation operation) {
         Matcher command = TASK_COMMAND_START.matcher(query);
-        boolean referencesTask = TASK_REFERENCE.matcher(query).find()
-                || (operation != TaskActionOperation.CREATE && TASK_PRONOUN.matcher(query).find());
-        if (!command.find() || !referencesTask) {
+        if (!command.find()) {
             return false;
         }
 
         String verb = command.group(1).toLowerCase(Locale.ROOT);
+        boolean referencesTask = TASK_REFERENCE.matcher(query).find()
+                || (operation != TaskActionOperation.CREATE && TASK_PRONOUN.matcher(query).find());
         return switch (operation) {
-            case CREATE -> List.of("create", "add", "make", "schedule").contains(verb);
-            case UPDATE -> List.of(
+            case CREATE -> referencesTask && List.of("create", "add", "make", "schedule").contains(verb);
+            case UPDATE -> referencesTask && List.of(
                     "update", "edit", "change", "rename", "set", "move", "reschedule",
                     "mark", "complete", "finish").contains(verb);
-            case DELETE -> List.of("delete", "remove").contains(verb);
+            case DELETE -> referencesTask && List.of("delete", "remove").contains(verb);
+            case CREATE_PROJECT -> PROJECT_REFERENCE.matcher(query).find()
+                    && List.of("create", "add", "make").contains(verb);
+            case ASSIGN_PROJECT -> isExplicitProjectAssignment(query)
+                    && List.of("assign", "map", "move", "add", "put", "link", "set").contains(verb);
+            case DELETE_PROJECT -> PROJECT_REFERENCE.matcher(query).find()
+                    && PROJECT_DELETION_COMMAND.matcher(query).find();
             case NONE -> false;
         };
+    }
+
+    private static boolean isExplicitProjectAssignment(String query) {
+        return PROJECT_ASSIGNMENT_COMMAND.matcher(query).find()
+                && TASK_REFERENCE.matcher(query).find()
+                && PROJECT_REFERENCE.matcher(query).find();
     }
 
     private static PendingTaskActionDto toPendingTaskAction(AiPendingAction action) {
@@ -423,6 +756,7 @@ public class AiAssistantService {
                 action.getDueDate(),
                 action.isClearDescription(),
                 action.isClearDueDate(),
+                action.getProjectId(),
                 action.getExpiresAt());
     }
 

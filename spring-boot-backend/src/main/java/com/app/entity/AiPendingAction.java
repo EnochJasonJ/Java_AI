@@ -51,6 +51,9 @@ public class AiPendingAction {
     @Column(name = "task_title", length = 255)
     private String taskTitle;
 
+    @Column(name = "project_id", length = 36)
+    private String projectId;
+
     @Column(length = 255)
     private String title;
 
@@ -103,6 +106,7 @@ public class AiPendingAction {
         this.sessionId = sessionId;
         this.operation = action.operation();
         this.taskId = action.taskId();
+        this.projectId = action.projectId();
         this.taskTitle = taskTitle;
         this.title = action.title();
         this.description = action.description();
@@ -125,7 +129,8 @@ public class AiPendingAction {
                 taskPriority,
                 dueDate,
                 clearDescription,
-                clearDueDate);
+                clearDueDate,
+                projectId);
     }
 
     public void confirm() {
@@ -157,8 +162,16 @@ public class AiPendingAction {
         return operation;
     }
 
+    public String getTaskId() {
+        return taskId;
+    }
+
     public String getTaskTitle() {
         return taskTitle;
+    }
+
+    public String getProjectId() {
+        return projectId;
     }
 
     public String getTitle() {

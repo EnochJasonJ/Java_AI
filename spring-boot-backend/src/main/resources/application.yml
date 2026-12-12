@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: ${PORT:8080}
 
 spring:
   datasource:
@@ -21,6 +21,8 @@ genai:
     secret: ${GENAI_INTERNAL_SECRET:dev-internal-secret-change-me}
 
 app:
+  ai-rate-limiter:
+    backend: ${AI_RATE_LIMITER_BACKEND:memory}
   jwt:
     secret: ${JWT_SECRET:dev-only-jwt-secret-change-me-please-32-bytes}
     expiration-seconds: ${JWT_EXPIRATION_SECONDS:3600}

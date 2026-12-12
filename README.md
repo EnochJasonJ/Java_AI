@@ -2,6 +2,8 @@
 
 This repository contains a Spring Boot API, a FastAPI task-assistant service with optional Gemini generation, a React + Tailwind frontend, and a MySQL schema. The backend accepts JWT-authenticated chat requests, applies an in-memory per-user sliding-window limit (10 per 60 seconds per backend instance), stores chat sessions/messages, and calls FastAPI with `X-Internal-Key`.
 
+For source-based Elastic Beanstalk bundles and AWS deployment guidance, see [deploy/aws/README.md](deploy/aws/README.md). AWS deployments use Redis for shared rate limiting; local development retains in-memory limiting.
+
 ## Requirements
 
 - Java 17+
@@ -115,7 +117,7 @@ Accounts, projects, and tasks are stored in MySQL with per-user ownership; passw
 
 The authenticated task API supports `GET /api/tasks`, `POST /api/tasks`, `PUT /api/tasks/{id}`, and `DELETE /api/tasks/{id}`. Task fields are `title`, optional `description`, `status` (`TODO`, `IN_PROGRESS`, `DONE`), `priority` (`LOW`, `MEDIUM`, `HIGH`), optional ISO `dueDate`, and optional `projectId`. Projects have authenticated `GET /api/projects`, `POST /api/projects`, `PUT /api/projects/{id}`, and `DELETE /api/projects/{id}` endpoints. Deleting a project leaves its tasks intact and unassigned.
 
-The frontend Task board shows overall completion across all tasks, including unassigned tasks, and per-project progress. Tasks can be left unassigned or grouped under an optional project. The board organizes tasks into a three-column Kanban view; move tasks by dragging cards or using the status menu. Open a task title to see its details, task-linked notes, and notes linked to its project.
+The frontend Task board shows overall completion across all tasks, including unassigned tasks, and per-project progress. Tasks can be left unassigned or grouped under an optional project. The board organizes tasks into a three-column Kanban view; move tasks by dragging cards or using the status menu. Open a task card to see its details, task-linked notes, and notes linked to its project.
 
 The authenticated Notes module provides account-owned Markdown pages in a single integrated editor. Headings, emphasis, lists, quotes, code, links, and GFM tables render inline while editing; notes remain stored as Markdown. A note can be unassigned, linked to one saved task, or linked to one project, and linked records are ownership-validated before saving.
 

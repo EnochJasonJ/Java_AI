@@ -143,6 +143,21 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/ready")
+def ready():
+    if not os.getenv("GENAI_INTERNAL_SECRET", "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Internal service authentication is not configured.",
+        )
+    if gemini_client is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="AI generation is unavailable. Configure GEMINI_API_KEY.",
+        )
+    return {"status": "ready"}
+
+
 @app.post("/ai/rag", response_model=PythonRagResponse)
 def rag(
     request: PythonRagRequest,

@@ -46,6 +46,37 @@ class RagEndpointTests(unittest.TestCase):
         else:
             os.environ["GENAI_INTERNAL_SECRET"] = self.previous_secret
 
+    def test_readiness_requires_service_secret_and_gemini_client(self):
+        main.gemini_client = None
+
+        response = TestClient(main.app).get("/ready")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.json()["detail"],
+            "AI generation is unavailable. Configure GEMINI_API_KEY.",
+        )
+
+    def test_readiness_rejects_a_missing_internal_secret(self):
+        os.environ.pop("GENAI_INTERNAL_SECRET", None)
+        main.gemini_client = Mock()
+
+        response = TestClient(main.app).get("/ready")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.json()["detail"],
+            "Internal service authentication is not configured.",
+        )
+
+    def test_readiness_succeeds_when_required_configuration_is_present(self):
+        main.gemini_client = Mock()
+
+        response = TestClient(main.app).get("/ready")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ready"})
+
     def test_without_gemini_key_returns_service_unavailable(self):
         main.gemini_client = None
 

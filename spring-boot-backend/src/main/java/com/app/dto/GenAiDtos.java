@@ -221,4 +221,37 @@ public final class GenAiDtos {
             Instant createdAt,
             Instant updatedAt) {
     }
+
+    public record NoteWriteRequest(
+            @NotBlank @Size(max = 255) String title,
+            @Size(max = 100000) String content,
+            @Size(max = 36) String taskId,
+            @Size(max = 36) String projectId) {
+        public NoteWriteRequest {
+            if (title != null) {
+                title = title.strip();
+            }
+            if (content == null) {
+                content = "";
+            }
+            if (taskId != null) {
+                taskId = taskId.strip();
+                if (taskId.isBlank()) taskId = null;
+            }
+            if (projectId != null) {
+                projectId = projectId.strip();
+                if (projectId.isBlank()) projectId = null;
+            }
+        }
+    }
+
+    public record NoteResponse(
+            String id,
+            String title,
+            String content,
+            String taskId,
+            String projectId,
+            Instant createdAt,
+            Instant updatedAt) {
+    }
 }

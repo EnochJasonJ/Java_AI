@@ -12,6 +12,7 @@ import {
   ListTodo,
   LogOut,
   Menu,
+  NotebookPen,
   Pencil,
   Plus,
   Send,
@@ -259,6 +260,377 @@ const PRIORITY_STYLES = {
   MEDIUM: "bg-[#f2ead8] text-[#715520]",
   LOW: "bg-[#e7ebe3] text-[#4c5d43]",
 };
+
+function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
+  const { state, dispatch } = useAppState();
+  const { auth, notes, notesLoaded, tasks, projects } = state;
+  const [activeNoteId, setActiveNoteId] = useState("");
+  const [draft, setDraft] = useState({
+    title: "",
+    content: "",
+    taskId: "",
+    projectId: "",
+  });
+  const [viewMode, setViewMode] = useState("split");
+  const [filter, setFilter] = useState("all");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const editorRef = useRef(null);
+
+  const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const taskNames = new Map(tasks.map((task) => [task.id, task.title]));
+
+  const filteredNotes = notes.filter((note) => {
+    if (filter === "unassigned") return !note.taskId && !note.projectId;
+    if (filter === "tasks") return Boolean(note.taskId);
+    if (filter === "projects") return Boolean(note.projectId);
+    return true;
+  });
+
+  function startNewNote() {
+    setActiveNoteId("");
+    setDraft({ title: "", content: "", taskId: "", projectId: "" });
+    setViewMode("split");
+    setError("");
+  }
+
+  function openNote(note) {
+    setActiveNoteId(note.id);
+    setDraft({
+      title: note.title,
+      content: note.content || "",
+      taskId: note.taskId || "",
+      projectId: note.projectId || "",
+    });
+    setViewMode("split");
+    setError("");
+  }
+
+  function insertMarkdown(before, after = "", placeholder = "") {
+    const textarea = editorRef.current;
+    if (!textarea) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const selected = draft.content.slice(start, end) || placeholder;
+    const nextContent =
+      draft.content.slice(0, start) +
+      before +
+      selected +
+      after +
+      draft.content.slice(end);
+    setDraft({ ...draft, content: nextContent });
+    window.requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.setSelectionRange(start + before.length, start + before.length + selected.length);
+    });
+  }
+
+  async function saveNote(event) {
+    event?.preventDefault();
+    if (!draft.title.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const note = await apiRequest(
+        activeNoteId
+          ? `/api/notes/${encodeURIComponent(activeNoteId)}`
+          : "/api/notes",
+        auth.token,
+        {
+          method: activeNoteId ? "PUT" : "POST",
+          body: JSON.stringify({
+            title: draft.title.trim(),
+            content: draft.content,
+            taskId: draft.taskId || null,
+            projectId: draft.projectId || null,
+          }),
+        },
+      );
+      dispatch({ type: "NOTE_SAVED", userId: auth.userId, note });
+      setActiveNoteId(note.id);
+      setDraft({
+        title: note.title,
+        content: note.content || "",
+        taskId: note.taskId || "",
+        projectId: note.projectId || "",
+      });
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(requestError.message || "Could not save this note.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteNote(note) {
+    if (busy || !window.confirm(`Delete “${note.title}”? This cannot be undone.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await apiRequest(`/api/notes/${encodeURIComponent(note.id)}`, auth.token, {
+        method: "DELETE",
+      });
+      dispatch({ type: "NOTE_REMOVED", userId: auth.userId, noteId: note.id });
+      if (activeNoteId === note.id) startNewNote();
+    } catch (requestError) {
+      if (requestError.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      setError(requestError.message || "Could not delete this note.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="chat-scroll min-h-0 flex-1 overflow-hidden">
+      <div className="mx-auto h-full w-full max-w-[1380px]">
+        <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <aside className="border-b border-[#e2d9cb] bg-[#f2ede4] p-4 lg:border-b-0 lg:border-r">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-2xl font-medium tracking-[-0.03em] text-ink">Notes</h2>
+              <button
+                type="button"
+                onClick={startNewNote}
+                className="grid h-9 w-9 place-items-center rounded-lg bg-brand-600 text-white transition hover:bg-brand-700"
+                aria-label="Create note"
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+            <div className="mt-4 grid grid-cols-4 gap-1 rounded-lg bg-[#e8e0d2] p-1 lg:grid-cols-2">
+              {[
+                ["all", "All"],
+                ["unassigned", "Loose"],
+                ["tasks", "Tasks"],
+                ["projects", "Projects"],
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFilter(id)}
+                  className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                    filter === id ? "bg-white text-ink shadow-sm" : "text-[#6d665c] hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-4 max-h-[calc(100%-100px)] space-y-1 overflow-y-auto">
+              {!notesLoaded ? (
+                <p className="px-2 py-3 text-xs text-[#6d665c]" role="status">Loading notes…</p>
+              ) : filteredNotes.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-[#d6cbbb] px-3 py-4 text-xs leading-5 text-[#6d665c]">
+                  No notes here yet.
+                </p>
+              ) : (
+                filteredNotes.map((note) => (
+                  <button
+                    key={note.id}
+                    type="button"
+                    onClick={() => openNote(note)}
+                    className={`w-full rounded-lg px-3 py-3 text-left transition ${
+                      activeNoteId === note.id
+                        ? "bg-white shadow-sm ring-1 ring-[#dccfb9]"
+                        : "hover:bg-white/70"
+                    }`}
+                  >
+                    <span className="block truncate text-sm font-semibold text-ink">{note.title}</span>
+                    <span className="mt-1 block truncate text-[11px] text-[#7a7266]">
+                      {note.projectId
+                        ? projectNames.get(note.projectId) || "Project"
+                        : note.taskId
+                          ? taskNames.get(note.taskId) || "Task"
+                          : "Unassigned"}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </aside>
+
+          <section className="flex min-h-0 flex-col bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2d9cb] px-5 py-3 sm:px-8">
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => insertMarkdown("**", "**", "bold text")}
+                  className="rounded px-2 py-1.5 text-xs font-bold text-[#625b50] hover:bg-brand-50"
+                  aria-label="Bold"
+                >B</button>
+                <button
+                  type="button"
+                  onClick={() => insertMarkdown("_", "_", "italic text")}
+                  className="rounded px-2 py-1.5 font-serif text-sm italic text-[#625b50] hover:bg-brand-50"
+                  aria-label="Italic"
+                >I</button>
+                <button
+                  type="button"
+                  onClick={() => insertMarkdown("## ", "", "Heading")}
+                  className="rounded px-2 py-1.5 text-xs font-semibold text-[#625b50] hover:bg-brand-50"
+                  aria-label="Heading"
+                >H2</button>
+                <button
+                  type="button"
+                  onClick={() => insertMarkdown("- ", "", "List item")}
+                  className="rounded px-2 py-1.5 text-xs text-[#625b50] hover:bg-brand-50"
+                  aria-label="Bulleted list"
+                >List</button>
+                <button
+                  type="button"
+                  onClick={() => insertMarkdown("> ", "", "Quote")}
+                  className="rounded px-2 py-1.5 text-xs text-[#625b50] hover:bg-brand-50"
+                  aria-label="Quote"
+                >Quote</button>
+              </div>
+              <div className="flex items-center gap-2">
+                {activeNoteId && (
+                  <button
+                    type="button"
+                    onClick={() => deleteNote(notes.find((note) => note.id === activeNoteId))}
+                    disabled={busy}
+                    className="grid h-9 w-9 place-items-center rounded-lg text-rose-700 hover:bg-rose-50"
+                    aria-label="Delete note"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewMode("write")}
+                  className={`h-9 rounded-lg px-3 text-xs font-semibold ${
+                    viewMode === "write"
+                      ? "bg-[#eee7dc] text-ink"
+                      : "border border-[#dfd4c3] text-[#625b50] hover:bg-[#f8f5ef]"
+                  }`}
+                >
+                  Write
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("split")}
+                  className={`hidden h-9 rounded-lg px-3 text-xs font-semibold sm:block ${
+                    viewMode === "split"
+                      ? "bg-[#eee7dc] text-ink"
+                      : "border border-[#dfd4c3] text-[#625b50] hover:bg-[#f8f5ef]"
+                  }`}
+                >
+                  Split
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("preview")}
+                  className={`h-9 rounded-lg px-3 text-xs font-semibold ${
+                    viewMode === "preview"
+                      ? "bg-[#eee7dc] text-ink"
+                      : "border border-[#dfd4c3] text-[#625b50] hover:bg-[#f8f5ef]"
+                  }`}
+                >
+                  Preview
+                </button>
+                <button
+                  type="button"
+                  onClick={saveNote}
+                  disabled={busy || !draft.title.trim()}
+                  className="h-9 rounded-lg bg-brand-600 px-4 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {busy ? "Saving…" : "Save"}
+                </button>
+              </div>
+            </div>
+
+            <form onSubmit={saveNote} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6 sm:px-10 sm:py-8">
+              {(error || notesError || tasksError || projectsError) && (
+                <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                  {error || notesError || tasksError || projectsError}
+                </p>
+              )}
+              <input
+                value={draft.title}
+                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                maxLength={255}
+                required
+                placeholder="Untitled"
+                aria-label="Note title"
+                className="w-full bg-transparent font-display text-4xl font-medium leading-tight tracking-[-0.03em] text-ink placeholder:text-[#b4aa9b] focus:outline-none"
+              />
+              <div className="mt-4 flex flex-wrap gap-2 border-b border-[#eee7dc] pb-5">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#625b50]">
+                  Link
+                  <select
+                    value={draft.taskId ? `task:${draft.taskId}` : draft.projectId ? `project:${draft.projectId}` : ""}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (!value) setDraft({ ...draft, taskId: "", projectId: "" });
+                      else if (value.startsWith("task:")) {
+                        setDraft({ ...draft, taskId: value.slice(5), projectId: "" });
+                      } else {
+                        setDraft({ ...draft, taskId: "", projectId: value.slice(8) });
+                      }
+                    }}
+                    className="h-8 max-w-[220px] rounded-md border border-[#dfd4c3] bg-white px-2 text-xs text-ink"
+                  >
+                    <option value="">Unassigned</option>
+                    {tasks.map((task) => (
+                      <option key={task.id} value={`task:${task.id}`}>Task · {task.title}</option>
+                    ))}
+                    {projects.map((project) => (
+                      <option key={project.id} value={`project:${project.id}`}>Project · {project.name}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {viewMode === "preview" ? (
+                <article className="note-markdown min-h-[360px] max-w-[75ch] flex-1 py-6 text-[15px] leading-7 text-[#4e473f]">
+                  {draft.content.trim() ? (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft.content}</ReactMarkdown>
+                  ) : (
+                    <p className="text-[#867e71]">Nothing written yet.</p>
+                  )}
+                </article>
+              ) : (
+                <div
+                  className={`mt-0 min-h-[360px] flex-1 ${
+                    viewMode === "split" ? "grid gap-6 md:grid-cols-2" : ""
+                  }`}
+                >
+                  <div className={viewMode === "split" ? "min-w-0 border-r border-[#eee7dc] pr-6" : ""}>
+                    <textarea
+                      ref={editorRef}
+                      value={draft.content}
+                      onChange={(event) => setDraft({ ...draft, content: event.target.value })}
+                      maxLength={100000}
+                      placeholder={"Start writing in Markdown…\n\n# A heading\n- A clear next step"}
+                      className="min-h-[360px] w-full resize-none bg-transparent py-6 text-[15px] leading-7 text-[#4e473f] placeholder:text-[#9b927f] focus:outline-none"
+                    />
+                  </div>
+                  {viewMode === "split" && (
+                    <article
+                      aria-label="Live Markdown preview"
+                      className="note-markdown min-h-[360px] min-w-0 py-6 text-[15px] leading-7 text-[#4e473f]"
+                    >
+                      {draft.content.trim() ? (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft.content}</ReactMarkdown>
+                      ) : (
+                        <p className="text-[#867e71]">Your formatted note appears here as you type.</p>
+                      )}
+                    </article>
+                  )}
+                </div>
+              )}
+            </form>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function formatTaskDate(value) {
   return new Intl.DateTimeFormat("en", {
@@ -1031,6 +1403,7 @@ function Sidebar({
   activeView,
   tasksCount,
   onShowTasks,
+  onShowNotes,
   onShowAssistant,
   sessions,
   activeSessionId,
@@ -1114,6 +1487,21 @@ function Sidebar({
               <Check size={17} className="text-accent" />
               Task board
               <span className="ml-auto rounded-full bg-white/10 px-2 py-0.5 text-[10px]">{tasksCount}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onShowNotes();
+                onClose();
+              }}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${
+                activeView === "notes"
+                  ? "border border-white/[0.08] bg-sidebar-elevated text-white shadow-inner"
+                  : "text-sidebar-muted hover:bg-white/[0.06] hover:text-white"
+              }`}
+            >
+              <NotebookPen size={17} className="text-accent" />
+              Notes
             </button>
           </div>
         </div>
@@ -1494,6 +1882,7 @@ function ChatPanel({
   historyError,
   tasksError,
   projectsError,
+  notesError,
 }) {
   const { state, dispatch } = useAppState();
   const {
@@ -1694,6 +2083,7 @@ function ChatPanel({
         activeView={activeView}
         tasksCount={tasks.length}
         onShowTasks={() => onSetView("tasks")}
+        onShowNotes={() => onSetView("notes")}
         onShowAssistant={() => onSetView("assistant")}
         sessions={state.sessions}
         activeSessionId={sessionId}
@@ -1719,7 +2109,11 @@ function ChatPanel({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="font-sans text-base font-semibold tracking-tight text-ink sm:text-lg">
-                {activeView === "tasks" ? "Task board" : "Task planner"}
+                {activeView === "tasks"
+                  ? "Task board"
+                  : activeView === "notes"
+                    ? "Notes"
+                    : "Task planner"}
               </h1>
               {sessionId && (
                 <span className="hidden rounded-md bg-brand-50 px-2 py-1 font-mono text-[9px] text-brand-700 sm:inline">
@@ -1728,7 +2122,11 @@ function ChatPanel({
               )}
             </div>
             <p className="mt-1 hidden text-[9px] font-bold uppercase tracking-[0.16em] text-[#6d665c] sm:block">
-              {activeView === "tasks" ? "Progress and workflow" : "Saved conversations"}
+              {activeView === "tasks"
+                ? "Progress and workflow"
+                : activeView === "notes"
+                  ? "Rich Markdown workspace"
+                  : "Saved conversations"}
             </p>
           </div>
         </div>
@@ -1758,6 +2156,13 @@ function ChatPanel({
         {activeView === "tasks" ? (
           <TaskBoard
             onUnauthorized={onLogout}
+            tasksError={tasksError}
+            projectsError={projectsError}
+          />
+        ) : activeView === "notes" ? (
+          <NotesBoard
+            onUnauthorized={onLogout}
+            notesError={notesError}
             tasksError={tasksError}
             projectsError={projectsError}
           />
@@ -1802,9 +2207,9 @@ function ChatPanel({
                       Preparing a response
                     </p>
                     <div className="flex h-10 items-center gap-1.5 rounded-xl border border-[#e2d9cb] bg-white px-4 shadow-sm">
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.2s]" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500 [animation-delay:-0.1s]" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-500" />
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-500 [animation-delay:-0.2s]" />
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-500 [animation-delay:-0.1s]" />
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand-500" />
                     </div>
                   </div>
                 </div>
@@ -1919,11 +2324,13 @@ export default function App() {
   const historyRequestId = useRef(0);
   const taskListRequestId = useRef(0);
   const projectListRequestId = useRef(0);
+  const noteListRequestId = useRef(0);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [historyError, setHistoryError] = useState("");
   const [tasksError, setTasksError] = useState("");
   const [projectsError, setProjectsError] = useState("");
+  const [notesError, setNotesError] = useState("");
 
   const updateSessionUrl = useCallback((sessionId, replace = false) => {
     const url = new URL(window.location.href);
@@ -1947,13 +2354,15 @@ export default function App() {
 
   const updateViewUrl = useCallback((view, replace = false) => {
     const url = new URL(window.location.href);
-    const currentView = url.searchParams.get("view") === "tasks" ? "tasks" : "assistant";
+    const storedView = url.searchParams.get("view");
+    const currentView =
+      storedView === "tasks" || storedView === "notes" ? storedView : "assistant";
     if (currentView === view) {
       dispatch({ type: "VIEW_CHANGED", view });
       return;
     }
-    if (view === "tasks") {
-      url.searchParams.set("view", "tasks");
+    if (view === "tasks" || view === "notes") {
+      url.searchParams.set("view", view);
     } else {
       url.searchParams.delete("view");
     }
@@ -1971,6 +2380,8 @@ export default function App() {
     historyRequestId.current += 1;
     taskListRequestId.current += 1;
     projectListRequestId.current += 1;
+    noteListRequestId.current += 1;
+    noteListRequestId.current += 1;
     updateSessionUrl("", true);
     updateViewUrl("assistant", true);
     dispatch({ type: "SIGNED_OUT" });
@@ -1978,6 +2389,7 @@ export default function App() {
     setHistoryError("");
     setTasksError("");
     setProjectsError("");
+    setNotesError("");
   }, [dispatch, updateSessionUrl, updateViewUrl]);
 
   useEffect(() => {
@@ -2066,6 +2478,27 @@ export default function App() {
     }
   }, [auth?.token, dispatch, logout]);
 
+  const refreshNotes = useCallback(async () => {
+    if (!auth?.token) return;
+    const requestId = ++noteListRequestId.current;
+    const userId = auth.userId;
+    dispatch({ type: "NOTES_LOADING", userId });
+    try {
+      const notes = await apiRequest("/api/notes", auth.token);
+      if (requestId !== noteListRequestId.current) return;
+      dispatch({ type: "NOTES_LOADED", userId, notes });
+      setNotesError("");
+    } catch (requestError) {
+      if (requestId !== noteListRequestId.current) return;
+      if (requestError.status === 401) {
+        logout();
+        return;
+      }
+      dispatch({ type: "NOTES_LOADED", userId, notes: [] });
+      setNotesError(requestError.message || "Could not load your notes.");
+    }
+  }, [auth?.token, dispatch, logout]);
+
   const openSession = useCallback(async (sessionId) => {
     if (!auth?.token) return;
     updateSessionUrl(sessionId);
@@ -2118,7 +2551,9 @@ export default function App() {
 
     function restoreBrowserHistory() {
       const params = new URLSearchParams(window.location.search);
-      const view = params.get("view") === "tasks" ? "tasks" : "assistant";
+      const viewParam = params.get("view");
+      const view =
+        viewParam === "tasks" || viewParam === "notes" ? viewParam : "assistant";
       dispatch({ type: "VIEW_CHANGED", view });
       const sessionId = params.get("session");
       if (sessionId) {
@@ -2151,6 +2586,12 @@ export default function App() {
       refreshProjects();
     }
   }, [authStatus, refreshProjects, state.projectsRefreshVersion]);
+
+  useEffect(() => {
+    if (authStatus === "authenticated") {
+      refreshNotes();
+    }
+  }, [authStatus, refreshNotes, state.notesRefreshVersion]);
 
   useEffect(() => {
     if (
@@ -2238,6 +2679,7 @@ export default function App() {
         historyError={historyError}
         tasksError={tasksError}
         projectsError={projectsError}
+        notesError={notesError}
       />
     </div>
   );

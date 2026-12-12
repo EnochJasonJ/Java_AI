@@ -117,6 +117,8 @@ The authenticated task API supports `GET /api/tasks`, `POST /api/tasks`, `PUT /a
 
 The frontend Task board shows overall completion across all tasks, including unassigned tasks, and per-project progress. Tasks can be left unassigned or grouped under an optional project. The board organizes tasks into a three-column Kanban view; move tasks by dragging cards or using the status menu.
 
+The authenticated Notes module provides account-owned rich Markdown pages. A note can be unassigned, linked to one saved task, or linked to one project. Linked notes validate ownership before saving, and preview mode renders GFM Markdown without raw HTML.
+
 In chat, explicitly ask the assistant to create, update, complete, or delete a task, create or delete a project, or assign a saved task to a project (for example, `Create a project called "Project 2" and assign "Task 2" to it`, or `Delete Project 2 and all of its tasks`). Deletion proposals are confirmed separately: deleting a project from chat deletes its assigned tasks, while deleting a project from the project UI leaves tasks saved and unassigned. Project and task assignments are only saved after confirmation. Proposals expire after 15 minutes; updates, deletions, and assignments require an unambiguous saved-record match.
 
 ## Start the React frontend

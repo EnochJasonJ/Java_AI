@@ -337,6 +337,130 @@ textarea:focus-visible {
   border-top: 1px solid #e2d9cb;
 }
 
+.note-markdown > :first-child {
+  margin-top: 0;
+}
+
+.note-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.note-markdown p,
+.note-markdown ul,
+.note-markdown ol,
+.note-markdown blockquote,
+.note-markdown pre,
+.note-markdown table {
+  margin: 0.8rem 0;
+}
+
+.note-markdown h1,
+.note-markdown h2,
+.note-markdown h3,
+.note-markdown h4,
+.note-markdown h5,
+.note-markdown h6 {
+  color: #28251f;
+  font-family: "Newsreader Variable", Georgia, serif;
+  font-weight: 600;
+  line-height: 1.18;
+}
+
+.note-markdown h1 {
+  margin: 1.6rem 0 0.7rem;
+  font-size: 2rem;
+}
+
+.note-markdown h2 {
+  margin: 1.35rem 0 0.65rem;
+  font-size: 1.55rem;
+}
+
+.note-markdown h3 {
+  margin: 1.15rem 0 0.55rem;
+  font-size: 1.25rem;
+}
+
+.note-markdown h4 {
+  margin: 1rem 0 0.45rem;
+  font-size: 1.1rem;
+}
+
+.note-markdown h5,
+.note-markdown h6 {
+  margin: 0.9rem 0 0.4rem;
+  font-size: 1rem;
+}
+
+.note-markdown ul,
+.note-markdown ol {
+  padding-left: 1.4rem;
+}
+
+.note-markdown ul {
+  list-style: disc;
+}
+
+.note-markdown ol {
+  list-style: decimal;
+}
+
+.note-markdown blockquote {
+  border-left: 2px solid #b55f43;
+  padding-left: 1rem;
+  color: #6d665c;
+  font-family: "Newsreader Variable", Georgia, serif;
+  font-size: 1.05em;
+}
+
+.note-markdown a {
+  color: #723021;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.note-markdown code {
+  border-radius: 0.35rem;
+  background: #f3ede3;
+  padding: 0.15rem 0.35rem;
+  color: #723021;
+  font-size: 0.88em;
+}
+
+.note-markdown pre {
+  overflow-x: auto;
+  border-radius: 0.75rem;
+  background: #292620;
+  padding: 1rem;
+  color: #f3eee4;
+}
+
+.note-markdown pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+
+.note-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.note-markdown th,
+.note-markdown td {
+  border: 1px solid #e2d9cb;
+  padding: 0.45rem 0.65rem;
+  text-align: left;
+}
+
+.note-markdown hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid #e2d9cb;
+}
+
 .planner-canvas {
   background: #f4efe6;
 }

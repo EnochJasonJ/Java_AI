@@ -36,9 +36,8 @@ function readActiveSession(userId) {
 }
 
 function readActiveView() {
-  return new URLSearchParams(window.location.search).get("view") === "tasks"
-    ? "tasks"
-    : "assistant";
+  const view = new URLSearchParams(window.location.search).get("view");
+  return view === "tasks" || view === "notes" ? view : "assistant";
 }
 
 function createInitialState() {
@@ -61,6 +60,9 @@ function createInitialState() {
     projects: [],
     projectsLoaded: false,
     projectsRefreshVersion: 0,
+    notes: [],
+    notesLoaded: false,
+    notesRefreshVersion: 0,
   };
 }
 
@@ -85,6 +87,9 @@ function reducer(state, action) {
         projects: [],
         projectsLoaded: false,
         projectsRefreshVersion: 0,
+        notes: [],
+        notesLoaded: false,
+        notesRefreshVersion: 0,
       };
     case "AUTH_VALIDATED":
       return {
@@ -113,6 +118,9 @@ function reducer(state, action) {
         projects: [],
         projectsLoaded: false,
         projectsRefreshVersion: 0,
+        notes: [],
+        notesLoaded: false,
+        notesRefreshVersion: 0,
       };
     case "VIEW_CHANGED":
       return { ...state, activeView: action.view };
@@ -264,6 +272,29 @@ function reducer(state, action) {
         ),
         projectsRefreshVersion: state.projectsRefreshVersion + 1,
         tasksRefreshVersion: state.tasksRefreshVersion + 1,
+      };
+    case "NOTES_LOADING":
+      if (state.auth?.userId !== action.userId) return state;
+      return { ...state, notesLoaded: false };
+    case "NOTES_LOADED":
+      if (state.auth?.userId !== action.userId) return state;
+      return { ...state, notes: action.notes, notesLoaded: true };
+    case "NOTE_SAVED":
+      if (state.auth?.userId !== action.userId) return state;
+      return {
+        ...state,
+        notes: [
+          action.note,
+          ...state.notes.filter((note) => note.id !== action.note.id),
+        ],
+        notesRefreshVersion: state.notesRefreshVersion + 1,
+      };
+    case "NOTE_REMOVED":
+      if (state.auth?.userId !== action.userId) return state;
+      return {
+        ...state,
+        notes: state.notes.filter((note) => note.id !== action.noteId),
+        notesRefreshVersion: state.notesRefreshVersion + 1,
       };
     default:
       return state;

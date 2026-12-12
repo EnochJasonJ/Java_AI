@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { Markdown } from "@tiptap/markdown";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import Placeholder from "@tiptap/extension-placeholder";
 import {
   ArrowDown,
   ArrowRight,
@@ -271,11 +276,64 @@ function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
     taskId: "",
     projectId: "",
   });
-  const [viewMode, setViewMode] = useState("split");
   const [filter, setFilter] = useState("all");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const editorRef = useRef(null);
+  const lastValidMarkdownRef = useRef("");
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ link: { openOnClick: false } }),
+      Table,
+      TableRow,
+      TableHeader,
+      TableCell,
+      Placeholder.configure({ placeholder: "Start writing…" }),
+      Markdown.configure({ markedOptions: { gfm: true } }),
+    ],
+    content: draft.content,
+    contentType: "markdown",
+    editorProps: {
+      attributes: {
+        "aria-label": "Note content",
+        "data-placeholder": "Start writing…",
+        class: "note-editor-surface",
+      },
+    },
+    onUpdate: ({ editor: currentEditor }) => {
+      const content = currentEditor.getMarkdown();
+      if (content.length > 100000) {
+        setError("Notes are limited to 100,000 characters.");
+        currentEditor.commands.setContent(lastValidMarkdownRef.current, {
+          contentType: "markdown",
+          emitUpdate: false,
+        });
+        return;
+      }
+      lastValidMarkdownRef.current = content;
+      setError("");
+    },
+  });
+  const editorFormatting = useEditorState({
+    editor,
+    selector: ({ editor: currentEditor }) => ({
+      bold: currentEditor.isActive("bold"),
+      italic: currentEditor.isActive("italic"),
+      heading: currentEditor.isActive("heading", { level: 2 }),
+      bulletList: currentEditor.isActive("bulletList"),
+      blockquote: currentEditor.isActive("blockquote"),
+      codeBlock: currentEditor.isActive("codeBlock"),
+    }),
+  });
+
+  useEffect(() => {
+    if (!editor || editor.getMarkdown() === draft.content) return;
+    lastValidMarkdownRef.current = draft.content;
+    editor.commands.setContent(draft.content, {
+      contentType: "markdown",
+      emitUpdate: false,
+    });
+  }, [editor, activeNoteId, draft.content]);
 
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
   const taskNames = new Map(tasks.map((task) => [task.id, task.title]));
@@ -290,7 +348,6 @@ function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
   function startNewNote() {
     setActiveNoteId("");
     setDraft({ title: "", content: "", taskId: "", projectId: "" });
-    setViewMode("split");
     setError("");
   }
 
@@ -302,27 +359,7 @@ function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
       taskId: note.taskId || "",
       projectId: note.projectId || "",
     });
-    setViewMode("split");
     setError("");
-  }
-
-  function insertMarkdown(before, after = "", placeholder = "") {
-    const textarea = editorRef.current;
-    if (!textarea) return;
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const selected = draft.content.slice(start, end) || placeholder;
-    const nextContent =
-      draft.content.slice(0, start) +
-      before +
-      selected +
-      after +
-      draft.content.slice(end);
-    setDraft({ ...draft, content: nextContent });
-    window.requestAnimationFrame(() => {
-      textarea.focus();
-      textarea.setSelectionRange(start + before.length, start + before.length + selected.length);
-    });
   }
 
   async function saveNote(event) {
@@ -340,7 +377,7 @@ function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
           method: activeNoteId ? "PUT" : "POST",
           body: JSON.stringify({
             title: draft.title.trim(),
-            content: draft.content,
+            content: editor?.getMarkdown() ?? draft.content,
             taskId: draft.taskId || null,
             projectId: draft.projectId || null,
           }),
@@ -354,6 +391,7 @@ function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
         taskId: note.taskId || "",
         projectId: note.projectId || "",
       });
+      lastValidMarkdownRef.current = note.content || "";
     } catch (requestError) {
       if (requestError.status === 401) {
         onUnauthorized();
@@ -457,37 +495,64 @@ function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
 
           <section className="flex min-h-0 flex-col bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e2d9cb] px-5 py-3 sm:px-8">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2" role="toolbar" aria-label="Note formatting">
                 <button
                   type="button"
-                  onClick={() => insertMarkdown("**", "**", "bold text")}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor?.chain().focus().toggleBold().run()}
+                  aria-pressed={editorFormatting?.bold ?? false}
                   className="rounded px-2 py-1.5 text-xs font-bold text-[#625b50] hover:bg-brand-50"
                   aria-label="Bold"
                 >B</button>
                 <button
                   type="button"
-                  onClick={() => insertMarkdown("_", "_", "italic text")}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor?.chain().focus().toggleItalic().run()}
+                  aria-pressed={editorFormatting?.italic ?? false}
                   className="rounded px-2 py-1.5 font-serif text-sm italic text-[#625b50] hover:bg-brand-50"
                   aria-label="Italic"
                 >I</button>
                 <button
                   type="button"
-                  onClick={() => insertMarkdown("## ", "", "Heading")}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+                  aria-pressed={editorFormatting?.heading ?? false}
                   className="rounded px-2 py-1.5 text-xs font-semibold text-[#625b50] hover:bg-brand-50"
                   aria-label="Heading"
                 >H2</button>
                 <button
                   type="button"
-                  onClick={() => insertMarkdown("- ", "", "List item")}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor?.chain().focus().toggleBulletList().run()}
+                  aria-pressed={editorFormatting?.bulletList ?? false}
                   className="rounded px-2 py-1.5 text-xs text-[#625b50] hover:bg-brand-50"
                   aria-label="Bulleted list"
                 >List</button>
                 <button
                   type="button"
-                  onClick={() => insertMarkdown("> ", "", "Quote")}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+                  aria-pressed={editorFormatting?.blockquote ?? false}
                   className="rounded px-2 py-1.5 text-xs text-[#625b50] hover:bg-brand-50"
                   aria-label="Quote"
                 >Quote</button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
+                  aria-pressed={editorFormatting?.codeBlock ?? false}
+                  className="rounded px-2 py-1.5 text-xs text-[#625b50] hover:bg-brand-50"
+                  aria-label="Code block"
+                >Code</button>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() =>
+                    editor?.chain().focus().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run()
+                  }
+                  className="rounded px-2 py-1.5 text-xs text-[#625b50] hover:bg-brand-50"
+                  aria-label="Insert table"
+                >Table</button>
               </div>
               <div className="flex items-center gap-2">
                 {activeNoteId && (
@@ -501,39 +566,6 @@ function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
                     <Trash2 size={15} />
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setViewMode("write")}
-                  className={`h-9 rounded-lg px-3 text-xs font-semibold ${
-                    viewMode === "write"
-                      ? "bg-[#eee7dc] text-ink"
-                      : "border border-[#dfd4c3] text-[#625b50] hover:bg-[#f8f5ef]"
-                  }`}
-                >
-                  Write
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("split")}
-                  className={`hidden h-9 rounded-lg px-3 text-xs font-semibold sm:block ${
-                    viewMode === "split"
-                      ? "bg-[#eee7dc] text-ink"
-                      : "border border-[#dfd4c3] text-[#625b50] hover:bg-[#f8f5ef]"
-                  }`}
-                >
-                  Split
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("preview")}
-                  className={`h-9 rounded-lg px-3 text-xs font-semibold ${
-                    viewMode === "preview"
-                      ? "bg-[#eee7dc] text-ink"
-                      : "border border-[#dfd4c3] text-[#625b50] hover:bg-[#f8f5ef]"
-                  }`}
-                >
-                  Preview
-                </button>
                 <button
                   type="button"
                   onClick={saveNote}
@@ -586,44 +618,10 @@ function NotesBoard({ onUnauthorized, notesError, tasksError, projectsError }) {
                   </select>
                 </label>
               </div>
-              {viewMode === "preview" ? (
-                <article className="note-markdown min-h-[360px] max-w-[75ch] flex-1 py-6 text-[15px] leading-7 text-[#4e473f]">
-                  {draft.content.trim() ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft.content}</ReactMarkdown>
-                  ) : (
-                    <p className="text-[#867e71]">Nothing written yet.</p>
-                  )}
-                </article>
-              ) : (
-                <div
-                  className={`mt-0 min-h-[360px] flex-1 ${
-                    viewMode === "split" ? "grid gap-6 md:grid-cols-2" : ""
-                  }`}
-                >
-                  <div className={viewMode === "split" ? "min-w-0 border-r border-[#eee7dc] pr-6" : ""}>
-                    <textarea
-                      ref={editorRef}
-                      value={draft.content}
-                      onChange={(event) => setDraft({ ...draft, content: event.target.value })}
-                      maxLength={100000}
-                      placeholder={"Start writing in Markdown…\n\n# A heading\n- A clear next step"}
-                      className="min-h-[360px] w-full resize-none bg-transparent py-6 text-[15px] leading-7 text-[#4e473f] placeholder:text-[#9b927f] focus:outline-none"
-                    />
-                  </div>
-                  {viewMode === "split" && (
-                    <article
-                      aria-label="Live Markdown preview"
-                      className="note-markdown min-h-[360px] min-w-0 py-6 text-[15px] leading-7 text-[#4e473f]"
-                    >
-                      {draft.content.trim() ? (
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft.content}</ReactMarkdown>
-                      ) : (
-                        <p className="text-[#867e71]">Your formatted note appears here as you type.</p>
-                      )}
-                    </article>
-                  )}
-                </div>
-              )}
+              <EditorContent
+                editor={editor}
+                className="note-markdown note-editor-content min-h-[360px] max-w-[75ch] flex-1 py-6 text-[15px] leading-7 text-[#4e473f]"
+              />
             </form>
           </section>
         </div>

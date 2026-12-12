@@ -419,6 +419,39 @@ textarea:focus-visible {
   text-underline-offset: 3px;
 }
 
+.note-editor-content .tiptap {
+  min-height: 360px;
+  outline: none;
+  caret-color: #723021;
+}
+
+.note-editor-content .tiptap:focus {
+  outline: none;
+}
+
+.note-editor-content:focus-within {
+  outline: 2px solid #d6cbbb;
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.note-editor-content .tiptap p.is-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: #7a7266;
+  pointer-events: none;
+}
+
+.note-editor-content .tiptap ::selection {
+  background: #e8d8c6;
+}
+
+.note-editor-content .tableWrapper {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .note-markdown code {
   border-radius: 0.35rem;
   background: #f3ede3;

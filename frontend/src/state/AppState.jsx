@@ -35,8 +35,14 @@ function readActiveSession(userId) {
   }
 }
 
+function readActiveTaskId() {
+  return new URLSearchParams(window.location.search).get("task") || "";
+}
+
 function readActiveView() {
-  const view = new URLSearchParams(window.location.search).get("view");
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("task")) return "tasks";
+  const view = params.get("view");
   return view === "tasks" || view === "notes" ? view : "assistant";
 }
 
@@ -49,6 +55,7 @@ function createInitialState() {
     sessionsLoaded: false,
     activeSessionId: readActiveSession(auth?.userId),
     activeView: readActiveView(),
+    activeTaskId: readActiveTaskId(),
     messages: [],
     messagesLoading: false,
     loadedSessionId: "",
@@ -76,6 +83,7 @@ function reducer(state, action) {
         sessionsLoaded: false,
         activeSessionId: readActiveSession(action.auth.userId),
         activeView: readActiveView(),
+        activeTaskId: readActiveTaskId(),
         messages: [],
         messagesLoading: false,
         loadedSessionId: "",
@@ -107,6 +115,7 @@ function reducer(state, action) {
         sessionsLoaded: false,
         activeSessionId: "",
         activeView: "assistant",
+        activeTaskId: "",
         messages: [],
         messagesLoading: false,
         loadedSessionId: "",
@@ -123,7 +132,13 @@ function reducer(state, action) {
         notesRefreshVersion: 0,
       };
     case "VIEW_CHANGED":
-      return { ...state, activeView: action.view };
+      return { ...state, activeView: action.view, activeTaskId: "" };
+    case "TASK_SELECTED":
+      return {
+        ...state,
+        activeView: "tasks",
+        activeTaskId: action.taskId || "",
+      };
     case "SESSIONS_LOADING":
       if (state.auth?.userId !== action.userId) return state;
       return { ...state, sessionsLoaded: false };

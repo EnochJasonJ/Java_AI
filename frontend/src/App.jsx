@@ -5,6 +5,7 @@ import { Markdown } from "@tiptap/markdown";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
+  ArrowLeft,
   ArrowDown,
   ArrowRight,
   CalendarDays,
@@ -637,7 +638,203 @@ function formatTaskDate(value) {
   }).format(new Date(`${value}T00:00:00`));
 }
 
-function TaskBoard({ onUnauthorized, tasksError, projectsError }) {
+function formatTaskTimestamp(value) {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Not available";
+  return new Intl.DateTimeFormat("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date);
+}
+
+function TaskDetailsPage({
+  task,
+  project,
+  projectsLoaded,
+  notes,
+  notesLoaded,
+  notesError,
+  tasksError,
+  error,
+  busy,
+  onBack,
+  onEdit,
+  onDelete,
+}) {
+  if (!task) {
+    return (
+      <main className="chat-scroll min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[960px] px-5 py-7 sm:px-8 sm:py-9">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-2 rounded-md text-sm font-semibold text-[#625b50] transition hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+          >
+            <ArrowLeft size={16} />
+            Back to task board
+          </button>
+          <p className="mt-8 text-sm text-[#6d665c]" role="status">
+            {tasksError || "This task could not be found. It may have been deleted."}
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  const taskNotes = notes.filter(
+    (note) => note.taskId === task.id || (task.projectId && note.projectId === task.projectId),
+  );
+  const statusLabel = TASK_COLUMNS.find((column) => column.id === task.status)?.title || task.status;
+
+  return (
+    <main className="chat-scroll min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-[960px] px-5 py-7 sm:px-8 sm:py-9">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 rounded-md text-sm font-semibold text-[#625b50] transition hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+        >
+          <ArrowLeft size={16} />
+          Back to task board
+        </button>
+
+        {(error || tasksError) && (
+          <p role="alert" className="mt-5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            {error || tasksError}
+          </p>
+        )}
+
+        <div className="mt-7 flex flex-wrap items-start justify-between gap-4 border-b border-[#e2d9cb] pb-6">
+          <h2 className={`min-w-0 flex-1 break-words font-display text-4xl font-medium leading-tight tracking-[-0.03em] text-ink ${
+            task.status === "DONE" ? "text-[#716b61]" : ""
+          }`}>
+            {task.title}
+          </h2>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onEdit}
+              disabled={busy}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#dfd4c3] px-3 text-xs font-semibold text-[#625b50] transition hover:bg-[#f8f5ef] disabled:opacity-50"
+            >
+              <Pencil size={14} />
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={busy}
+              className="grid h-9 w-9 place-items-center rounded-lg text-rose-700 transition hover:bg-rose-50 disabled:opacity-50"
+              aria-label={`Delete ${task.title}`}
+            >
+              <Trash2 size={15} />
+            </button>
+          </div>
+        </div>
+
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-b border-[#e2d9cb] py-6 sm:grid-cols-4">
+          <div>
+            <dt className="text-xs font-semibold text-[#6d665c]">Status</dt>
+            <dd className="mt-1.5 text-sm font-semibold text-ink">{statusLabel}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-[#6d665c]">Priority</dt>
+            <dd className="mt-1.5 text-sm font-semibold text-ink">{task.priority || "Medium"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-[#6d665c]">Due date</dt>
+            <dd className="mt-1.5 text-sm font-semibold text-ink">
+              {task.dueDate ? formatTaskDate(task.dueDate) : "Not set"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-[#6d665c]">Project</dt>
+            <dd className="mt-1.5 break-words text-sm font-semibold text-ink">
+              {project?.name ||
+                (task.projectId ? (projectsLoaded ? "Project unavailable" : "Loading project…") : "Unassigned")}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-[#6d665c]">Created</dt>
+            <dd className="mt-1.5 text-sm font-medium text-[#4e473f]">
+              {formatTaskTimestamp(task.createdAt)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-[#6d665c]">Last updated</dt>
+            <dd className="mt-1.5 text-sm font-medium text-[#4e473f]">
+              {formatTaskTimestamp(task.updatedAt)}
+            </dd>
+          </div>
+        </dl>
+
+        <section className="border-b border-[#e2d9cb] py-6" aria-labelledby="task-description-heading">
+          <h3 id="task-description-heading" className="text-sm font-semibold text-ink">Description</h3>
+          <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-[#4e473f]">
+            {task.description?.trim() || "No description provided."}
+          </p>
+        </section>
+
+        <section className="py-6" aria-labelledby="task-notes-heading">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 id="task-notes-heading" className="font-display text-2xl font-medium tracking-[-0.02em] text-ink">
+              Notes
+            </h3>
+            {notesLoaded && (
+              <span className="text-xs tabular-nums text-[#6d665c]">
+                {taskNotes.length} {taskNotes.length === 1 ? "note" : "notes"}
+              </span>
+            )}
+          </div>
+          {notesError ? (
+            <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
+              {notesError}
+            </p>
+          ) : !notesLoaded ? (
+            <p className="mt-4 text-sm text-[#6d665c]" role="status">Loading linked notes…</p>
+          ) : taskNotes.length === 0 ? (
+            <p className="mt-4 border-t border-[#e2d9cb] py-5 text-sm leading-6 text-[#6d665c]">
+              No notes are linked to this task yet.
+            </p>
+          ) : (
+            <div className="mt-2">
+              {taskNotes.map((note) => (
+                <article key={note.id} className="border-t border-[#e2d9cb] py-5">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h4 className="break-words text-base font-semibold text-ink">{note.title}</h4>
+                    <span className="text-[11px] font-medium text-[#6d665c]">
+                      {note.taskId === task.id ? "Task note" : "Project note"}
+                    </span>
+                  </div>
+                  {note.content?.trim() ? (
+                    <div className="note-markdown markdown-content mt-3 max-w-[75ch] text-sm leading-6 text-[#4e473f]">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{note.content || ""}</ReactMarkdown>
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-sm text-[#6d665c]">This note is empty.</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function TaskBoard({
+  onUnauthorized,
+  tasksError,
+  projectsError,
+  activeTaskId,
+  onOpenTask,
+  onCloseTask,
+  notes,
+  notesLoaded,
+  notesError,
+}) {
   const { state, dispatch } = useAppState();
   const { auth, tasks, tasksLoaded, projects, projectsLoaded } = state;
   const [formOpen, setFormOpen] = useState(false);
@@ -872,6 +1069,7 @@ function TaskBoard({ onUnauthorized, tasksError, projectsError }) {
       });
       dispatch({ type: "TASK_REMOVED", userId: auth.userId, taskId: task.id });
       if (editingId === task.id) resetForm();
+      if (activeTaskId === task.id) onCloseTask();
     } catch (requestError) {
       if (requestError.status === 401) {
         onUnauthorized();
@@ -900,6 +1098,39 @@ function TaskBoard({ onUnauthorized, tasksError, projectsError }) {
     String(now.getDate()).padStart(2, "0"),
   ].join("-");
   const projectNames = new Map(projects.map((project) => [project.id, project.name]));
+  const activeTask = tasks.find((task) => task.id === activeTaskId);
+
+  if (activeTaskId) {
+    if (!tasksLoaded) {
+      return (
+        <main className="chat-scroll min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[960px] px-5 py-10 sm:px-8" role="status">
+            Loading task details…
+          </div>
+        </main>
+      );
+    }
+
+    return (
+      <TaskDetailsPage
+        task={activeTask}
+        project={activeTask ? projects.find((project) => project.id === activeTask.projectId) : null}
+        projectsLoaded={projectsLoaded}
+        notes={notes}
+        notesLoaded={notesLoaded}
+        notesError={notesError}
+        tasksError={tasksError}
+        error={error}
+        busy={busy}
+        onBack={onCloseTask}
+        onEdit={() => {
+          onCloseTask();
+          editTask(activeTask);
+        }}
+        onDelete={() => deleteTask(activeTask)}
+      />
+    );
+  }
 
   return (
     <div className="chat-scroll min-h-0 flex-1 overflow-y-auto">
@@ -1301,15 +1532,31 @@ function TaskBoard({ onUnauthorized, tasksError, projectsError }) {
                           <article
                             key={task.id}
                             role="listitem"
+                            tabIndex={0}
+                            aria-label={`Open task details: ${task.title}`}
                             draggable={!busy}
+                            onClick={(event) => {
+                              if (event.target.closest("button, select, input, textarea, a, label")) return;
+                              onOpenTask(task.id);
+                            }}
+                            onKeyDown={(event) => {
+                              if (
+                                event.target !== event.currentTarget ||
+                                (event.key !== "Enter" && event.key !== " ")
+                              ) {
+                                return;
+                              }
+                              event.preventDefault();
+                              onOpenTask(task.id);
+                            }}
                             onDragStart={(event) => {
                               event.dataTransfer.setData("text/plain", task.id);
                               event.dataTransfer.effectAllowed = "move";
                               setDraggedTaskId(task.id);
                             }}
                             onDragEnd={() => setDraggedTaskId("")}
-                            className={`rounded-md border border-[#e2d9cb] bg-[#fbfaf7] p-3.5 shadow-sm transition ${
-                              busy ? "opacity-70" : "cursor-grab hover:border-[#cfc2b0] active:cursor-grabbing"
+                            className={`rounded-md border border-[#e2d9cb] bg-[#fbfaf7] p-3.5 shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+                              busy ? "cursor-not-allowed opacity-70" : "cursor-pointer hover:border-[#cfc2b0] active:cursor-grabbing"
                             } ${draggedTaskId === task.id ? "opacity-45" : ""}`}
                           >
                             <div className="flex items-start justify-between gap-2">
@@ -1337,10 +1584,17 @@ function TaskBoard({ onUnauthorized, tasksError, projectsError }) {
                                 </button>
                               </div>
                             </div>
-                            <h5 className={`mt-2 break-words text-sm font-semibold leading-5 ${
-                              task.status === "DONE" ? "text-[#867e71] line-through" : "text-ink"
-                            }`}>
-                              {task.title}
+                            <h5 className="mt-2 break-words text-sm font-semibold leading-5">
+                              <button
+                                type="button"
+                                onClick={() => onOpenTask(task.id)}
+                                aria-label={`Open task: ${task.title}`}
+                                className={`text-left underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+                                  task.status === "DONE" ? "text-[#867e71] line-through" : "text-ink"
+                                }`}
+                              >
+                                {task.title}
+                              </button>
                             </h5>
                             {task.projectId && projectNames.has(task.projectId) && (
                               <span className="mt-2 inline-flex max-w-full truncate rounded bg-[#eee8dc] px-2 py-1 text-[10px] font-semibold text-[#625b50]">
@@ -1874,6 +2128,8 @@ function ChatPanel({
   onTasksChanged,
   onProjectsChanged,
   onSelectSession,
+  onOpenTask,
+  onCloseTask,
   onNewChat,
   onSessionCreated,
   onSetView,
@@ -1889,10 +2145,13 @@ function ChatPanel({
     sessionsLoaded,
     activeSessionId,
     activeView,
+    activeTaskId,
     messages,
     messagesLoading,
     pendingActions,
     tasks,
+    notes,
+    notesLoaded,
   } = state;
   const sessionId = activeSessionId;
   const [query, setQuery] = useState("");
@@ -2106,9 +2365,11 @@ function ChatPanel({
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="font-sans text-base font-semibold tracking-tight text-ink sm:text-lg">
+              <h1 className="max-w-[52vw] truncate font-sans text-base font-semibold tracking-tight text-ink sm:max-w-[42vw] sm:text-lg">
                 {activeView === "tasks"
-                  ? "Task board"
+                  ? activeTaskId
+                    ? "Task details"
+                    : "Task board"
                   : activeView === "notes"
                     ? "Notes"
                     : "Task planner"}
@@ -2121,7 +2382,9 @@ function ChatPanel({
             </div>
             <p className="mt-1 hidden text-[9px] font-bold uppercase tracking-[0.16em] text-[#6d665c] sm:block">
               {activeView === "tasks"
-                ? "Progress and workflow"
+                ? activeTaskId
+                  ? "Task details and notes"
+                  : "Progress and workflow"
                 : activeView === "notes"
                   ? "Rich Markdown workspace"
                   : "Saved conversations"}
@@ -2156,6 +2419,12 @@ function ChatPanel({
             onUnauthorized={onLogout}
             tasksError={tasksError}
             projectsError={projectsError}
+            activeTaskId={activeTaskId}
+            onOpenTask={onOpenTask}
+            onCloseTask={onCloseTask}
+            notes={notes}
+            notesLoaded={notesLoaded}
+            notesError={notesError}
           />
         ) : activeView === "notes" ? (
           <NotesBoard
@@ -2355,7 +2624,8 @@ export default function App() {
     const storedView = url.searchParams.get("view");
     const currentView =
       storedView === "tasks" || storedView === "notes" ? storedView : "assistant";
-    if (currentView === view) {
+    const hasSelectedTask = Boolean(url.searchParams.get("task"));
+    if (currentView === view && !hasSelectedTask) {
       dispatch({ type: "VIEW_CHANGED", view });
       return;
     }
@@ -2364,14 +2634,60 @@ export default function App() {
     } else {
       url.searchParams.delete("view");
     }
+    url.searchParams.delete("task");
     const method = replace ? "replaceState" : "pushState";
+    const historyState = { ...window.history.state, view };
+    delete historyState.taskId;
+    delete historyState.fromTaskBoard;
     window.history[method](
-      { ...window.history.state, view },
+      historyState,
       "",
       `${url.pathname}${url.search}${url.hash}`,
     );
     dispatch({ type: "VIEW_CHANGED", view });
   }, [dispatch]);
+
+  const updateTaskUrl = useCallback((taskId) => {
+    const url = new URL(window.location.href);
+    const currentTaskId = url.searchParams.get("task") || "";
+    const storedView = url.searchParams.get("view");
+    const currentView =
+      storedView === "tasks" || storedView === "notes" ? storedView : "assistant";
+
+    if (currentTaskId === (taskId || "") && currentView === "tasks") {
+      dispatch({ type: "TASK_SELECTED", taskId });
+      return;
+    }
+
+    url.searchParams.set("view", "tasks");
+    if (taskId) {
+      url.searchParams.set("task", taskId);
+    } else {
+      url.searchParams.delete("task");
+    }
+    window.history.pushState(
+      {
+        ...window.history.state,
+        view: "tasks",
+        taskId: taskId || null,
+        fromTaskBoard: Boolean(taskId) && currentView === "tasks" && !currentTaskId,
+      },
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+    dispatch({ type: "TASK_SELECTED", taskId });
+  }, [dispatch]);
+
+  const closeTask = useCallback(() => {
+    if (
+      window.history.state?.fromTaskBoard &&
+      window.history.state.taskId === state.activeTaskId
+    ) {
+      window.history.back();
+      return;
+    }
+    updateTaskUrl("");
+  }, [state.activeTaskId, updateTaskUrl]);
 
   const logout = useCallback(() => {
     sessionListRequestId.current += 1;
@@ -2549,10 +2865,12 @@ export default function App() {
 
     function restoreBrowserHistory() {
       const params = new URLSearchParams(window.location.search);
+      const taskId = params.get("task") || "";
       const viewParam = params.get("view");
       const view =
-        viewParam === "tasks" || viewParam === "notes" ? viewParam : "assistant";
+        taskId ? "tasks" : viewParam === "tasks" || viewParam === "notes" ? viewParam : "assistant";
       dispatch({ type: "VIEW_CHANGED", view });
+      if (taskId) dispatch({ type: "TASK_SELECTED", taskId });
       const sessionId = params.get("session");
       if (sessionId) {
         openSession(sessionId);
@@ -2671,6 +2989,8 @@ export default function App() {
         onTasksChanged={refreshTasks}
         onProjectsChanged={refreshProjects}
         onSelectSession={selectSession}
+        onOpenTask={updateTaskUrl}
+        onCloseTask={closeTask}
         onNewChat={cancelHistoryRequest}
         onSessionCreated={setSessionInUrl}
         onSetView={updateViewUrl}
